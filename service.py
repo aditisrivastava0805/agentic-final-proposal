@@ -1,7 +1,8 @@
 """Mock HTTP service with durable idempotency.
 
-One endpoint: POST /charge with an Idempotency-Key header and a JSON body
-{"amount": <positive integer>}.
+One endpoint: POST /payment-requests with an Idempotency-Key header and a JSON
+body {"payer": <name>, "payee": <name>, "amount_cents": <positive integer>}.
+The payer is the person who owes; the payee is the person being paid back.
 
 Run with: python service.py --db PATH --port N
 """
@@ -12,10 +13,12 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS charges (
+CREATE TABLE IF NOT EXISTS payment_requests (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     idempotency_key TEXT NOT NULL,
-    amount          INTEGER NOT NULL
+    payer           TEXT NOT NULL,
+    payee           TEXT NOT NULL,
+    amount_cents    INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key             TEXT PRIMARY KEY,
@@ -43,16 +46,16 @@ def canonical(body):
     return json.dumps(body, sort_keys=True, separators=(",", ":"))
 
 
-def charge(db_path, key, body):
-    """Apply a charge at most once per key.
+def create_payment_request(db_path, key, body):
+    """Record a payment request at most once per key.
 
     Returns (status, response_body, replayed).
     """
     request_body = canonical(body)
     conn = connect(db_path)
     try:
-        # The lookup and both inserts share one transaction: the charge and
-        # its key are saved together or not at all.
+        # The lookup and both inserts share one transaction: the payment
+        # request and its key are saved together or not at all.
         conn.execute("BEGIN IMMEDIATE")
         saved = conn.execute(
             "SELECT request_body, response_status, response_body"
@@ -69,11 +72,19 @@ def charge(db_path, key, body):
             return saved_status, saved_response, True
 
         cursor = conn.execute(
-            "INSERT INTO charges (idempotency_key, amount) VALUES (?, ?)",
-            (key, body["amount"]),
+            "INSERT INTO payment_requests (idempotency_key, payer, payee, amount_cents)"
+            " VALUES (?, ?, ?, ?)",
+            (key, body["payer"], body["payee"], body["amount_cents"]),
         )
         status = 200
-        response_body = json.dumps({"charge_id": cursor.lastrowid, "amount": body["amount"]})
+        response_body = json.dumps(
+            {
+                "request_id": cursor.lastrowid,
+                "payer": body["payer"],
+                "payee": body["payee"],
+                "amount_cents": body["amount_cents"],
+            }
+        )
         conn.execute(
             "INSERT INTO idempotency_keys"
             " (key, request_body, response_status, response_body)"
@@ -88,16 +99,20 @@ def charge(db_path, key, body):
 
 
 def valid_body(body):
-    if not isinstance(body, dict) or set(body) != {"amount"}:
+    if not isinstance(body, dict) or set(body) != {"payer", "payee", "amount_cents"}:
         return False
-    amount = body["amount"]
+    payer, payee, amount = body["payer"], body["payee"], body["amount_cents"]
+    if not (isinstance(payer, str) and payer and isinstance(payee, str) and payee):
+        return False
+    if payer == payee:
+        return False
     # bool is a subclass of int in Python, so exclude it explicitly.
     return isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path != "/charge":
+        if self.path != "/payment-requests":
             return self.reply(404, json.dumps({"error": "not found"}))
 
         length = int(self.headers.get("Content-Length") or 0)
@@ -112,13 +127,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.reply(400, json.dumps({"error": "body is not valid JSON"}))
         if not valid_body(body):
-            error = {"error": 'body must be {"amount": <positive integer>}'}
+            error = {
+                "error": 'body must be {"payer": <name>, "payee": <other name>,'
+                ' "amount_cents": <positive integer>}'
+            }
             return self.reply(400, json.dumps(error))
 
-        status, response_body, replayed = charge(self.server.db_path, key, body)
+        status, response_body, replayed = create_payment_request(self.server.db_path, key, body)
         if replayed:
-            print(f"REPLAY key={key}: returning saved response, no new charge", flush=True)
-        # charge() has already committed, so we never report an effect
+            print(
+                f"REPLAY key={key}: returning saved response, no new payment request",
+                flush=True,
+            )
+        # create_payment_request() has already committed, so we never report an effect
         # that could still be lost.
         self.reply(status, response_body)
 
@@ -137,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Mock charge service")
+    parser = argparse.ArgumentParser(description="Mock payment request service")
     parser.add_argument("--db", required=True, help="path to the service's SQLite file")
     parser.add_argument("--port", type=int, required=True)
     args = parser.parse_args()

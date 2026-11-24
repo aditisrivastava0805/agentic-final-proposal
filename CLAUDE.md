@@ -180,7 +180,7 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 10 | Service errors | On any failed call the step stays `IN_PROGRESS` and the runner exits; the next start retries with the same token. HTTP timeout of 5 seconds. Exit codes: 0 finished, 3 retryable (no answer, timeout, 5xx), 4 rejected (4xx). The crash injector's exit code must differ from 3 and 4 | APPROVED |
 | 11 | Payload source | When a run is created, the computed payment list is stored in the runner DB; the DB is the source of truth for that run. On resume, the runner recomputes from the event file and refuses to start, sending no requests, if the result differs from the stored list | APPROVED |
 | 12 | Step-to-step data | Steps are independent. No step uses another step's output | APPROVED |
-| 13 | Service endpoint | `POST /payment-requests` with body `{"payer", "payee", "amount_cents"}`; response carries `request_id` | APPROVED |
+| 13 | Service endpoint | `POST /payment-requests` with body `{"payer", "payee", "amount_cents"}`; response carries `request_id` and echoes payer, payee, amount_cents. Names are non-empty strings; `payer == payee` is rejected with 400 and does not consume the key | APPROVED |
 | 14 | Event format | One or more receipts. Each receipt: exactly one payer, items (price, sharers), tax, and tip as a percentage of the pre-tax subtotal | APPROVED |
 | 15 | Tax and tip allocation | Proportional to each person's item subtotal on that receipt | APPROVED |
 | 16 | Rounding | Largest-remainder method in integer cents; equal remainders broken alphabetically by name | APPROVED |
@@ -193,7 +193,7 @@ Priority if time runs short: the inbox page slips first. The split engine is a
 must-have.
 
 1. **Mock service with durable idempotency.** Done (`/charge` version).
-2. **Service pivot.** Rename to payment requests (decision 13, `payment_requests`
+2. **Service pivot.** Done. Rename to payment requests (decision 13, `payment_requests`
    table, `request_id`); update tests; restore a key-order test now that the body has
    several fields. Owner writes the engine fixtures the same day.
 3. **Runner happy path.** Event loader, state store, runner loop, CLI, startup
@@ -208,7 +208,7 @@ must-have.
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
 
-Current milestone: **2 (not started)**. Milestone 1 is complete and committed. The
+Current milestone: **3 (not started)**. Milestones 1 and 2 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)

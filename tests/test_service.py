@@ -5,8 +5,10 @@ import urllib.request
 
 import pytest
 
+BOB_OWES_ALICE = {"payer": "Bob", "payee": "Alice", "amount_cents": 1250}
 
-def post(service, key, body, path="/charge"):
+
+def post(service, key, body, path="/payment-requests"):
     """POST to the service. Returns (status, raw response text).
 
     `body` may be a dict (sent as JSON) or bytes (sent as-is).
@@ -24,84 +26,141 @@ def post(service, key, body, path="/charge"):
         return error.code, error.read().decode()
 
 
-def count_charges(service):
+def count_payment_requests(service):
     conn = sqlite3.connect(service.db_path)
     try:
-        return conn.execute("SELECT COUNT(*) FROM charges").fetchone()[0]
+        return conn.execute("SELECT COUNT(*) FROM payment_requests").fetchone()[0]
     finally:
         conn.close()
 
 
-def test_different_keys_give_two_charges(service):
-    status_1, body_1 = post(service, "key-1", {"amount": 100})
-    status_2, body_2 = post(service, "key-2", {"amount": 100})
+def test_different_keys_give_two_payment_requests(service):
+    status_1, body_1 = post(service, "key-1", BOB_OWES_ALICE)
+    status_2, body_2 = post(service, "key-2", BOB_OWES_ALICE)
 
     assert status_1 == status_2 == 200
-    assert json.loads(body_1)["charge_id"] != json.loads(body_2)["charge_id"]
-    assert count_charges(service) == 2
+    assert json.loads(body_1)["request_id"] != json.loads(body_2)["request_id"]
+    assert count_payment_requests(service) == 2
 
 
-def test_same_key_gives_one_charge_and_identical_responses(service):
-    first = post(service, "key-1", {"amount": 100})
-    second = post(service, "key-1", {"amount": 100})
+def test_response_echoes_the_request(service):
+    status, body = post(service, "key-1", BOB_OWES_ALICE)
+
+    assert status == 200
+    response = json.loads(body)
+    assert isinstance(response["request_id"], int)
+    del response["request_id"]
+    assert response == BOB_OWES_ALICE
+
+
+def test_same_key_gives_one_payment_request_and_identical_responses(service):
+    first = post(service, "key-1", BOB_OWES_ALICE)
+    second = post(service, "key-1", BOB_OWES_ALICE)
 
     assert first[0] == 200
     assert second == first
-    assert count_charges(service) == 1
+    assert count_payment_requests(service) == 1
 
 
-def test_same_key_across_kill_and_restart_gives_one_charge(service):
-    first = post(service, "key-1", {"amount": 100})
-    assert count_charges(service) == 1
+def test_same_key_across_kill_and_restart_gives_one_payment_request(service):
+    first = post(service, "key-1", BOB_OWES_ALICE)
+    assert count_payment_requests(service) == 1
 
     service.kill()
     service.start()
 
-    second = post(service, "key-1", {"amount": 100})
+    second = post(service, "key-1", BOB_OWES_ALICE)
     assert second == first
-    assert count_charges(service) == 1
+    assert count_payment_requests(service) == 1
 
 
-def test_same_key_different_body_is_rejected(service):
-    original = post(service, "key-1", {"amount": 100})
+@pytest.mark.parametrize(
+    "different_body",
+    [
+        {"payer": "Bob", "payee": "Alice", "amount_cents": 5000},
+        # Same names and amount, opposite direction: a different request.
+        {"payer": "Alice", "payee": "Bob", "amount_cents": 1250},
+    ],
+    ids=["different_amount", "payer_payee_swapped"],
+)
+def test_same_key_different_body_is_rejected(service, different_body):
+    original = post(service, "key-1", BOB_OWES_ALICE)
 
-    status, _ = post(service, "key-1", {"amount": 500})
+    status, _ = post(service, "key-1", different_body)
     assert status == 422
-    assert count_charges(service) == 1
+    assert count_payment_requests(service) == 1
 
     # The rejection did not disturb the saved record.
-    assert post(service, "key-1", {"amount": 100}) == original
-    assert count_charges(service) == 1
+    assert post(service, "key-1", BOB_OWES_ALICE) == original
+    assert count_payment_requests(service) == 1
 
 
 def test_whitespace_difference_is_the_same_request(service):
-    first = post(service, "key-1", b'{"amount":100}')
-    second = post(service, "key-1", b'{ "amount" : 100 }\n')
+    first = post(service, "key-1", b'{"payer":"Bob","payee":"Alice","amount_cents":1250}')
+    second = post(
+        service, "key-1", b'{ "payer" : "Bob",\n  "payee" : "Alice",\n  "amount_cents" : 1250 }\n'
+    )
 
     assert first[0] == 200
     assert second == first
-    assert count_charges(service) == 1
+    assert count_payment_requests(service) == 1
+
+
+def test_key_order_difference_is_the_same_request(service):
+    first = post(service, "key-1", b'{"payer":"Bob","payee":"Alice","amount_cents":1250}')
+    second = post(service, "key-1", b'{"amount_cents":1250,"payee":"Alice","payer":"Bob"}')
+
+    assert first[0] == 200
+    assert second == first
+    assert count_payment_requests(service) == 1
 
 
 def test_missing_key_is_rejected(service):
-    status, _ = post(service, None, {"amount": 100})
+    status, _ = post(service, None, BOB_OWES_ALICE)
 
     assert status == 400
-    assert count_charges(service) == 0
+    assert count_payment_requests(service) == 0
 
 
 @pytest.mark.parametrize(
     "bad_body",
-    [b"not json", b'{"amount": -5}', b'{"amount": "100"}', b'{"amount": true}', b"{}"],
+    [
+        b"not json",
+        b"{}",
+        b'{"amount": 100}',
+        b'{"payer": "Bob", "amount_cents": 1250}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": 1250, "note": "x"}',
+        b'{"payer": "", "payee": "Alice", "amount_cents": 1250}',
+        b'{"payer": "Bob", "payee": "Bob", "amount_cents": 1250}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": 0}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": -5}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": "1250"}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": true}',
+        b'{"payer": "Bob", "payee": "Alice", "amount_cents": 12.5}',
+    ],
+    ids=[
+        "not_json",
+        "empty_object",
+        "old_charge_body",
+        "missing_payee",
+        "extra_field",
+        "empty_payer",
+        "payer_is_payee",
+        "zero_amount",
+        "negative_amount",
+        "string_amount",
+        "bool_amount",
+        "float_amount",
+    ],
 )
 def test_invalid_body_is_rejected_and_does_not_consume_the_key(service, bad_body):
     status, _ = post(service, "key-1", bad_body)
     assert status == 400
-    assert count_charges(service) == 0
+    assert count_payment_requests(service) == 0
 
-    status, _ = post(service, "key-1", {"amount": 100})
+    status, _ = post(service, "key-1", BOB_OWES_ALICE)
     assert status == 200
-    assert count_charges(service) == 1
+    assert count_payment_requests(service) == 1
 
 
 def test_key_table_rejects_duplicate_keys(service):
@@ -120,15 +179,15 @@ def test_key_table_rejects_duplicate_keys(service):
 
 
 def test_replay_is_logged(service):
-    post(service, "key-1", {"amount": 100})
+    post(service, "key-1", BOB_OWES_ALICE)
     assert "REPLAY" not in service.log()
 
-    post(service, "key-1", {"amount": 100})
+    post(service, "key-1", BOB_OWES_ALICE)
     assert "REPLAY key=key-1" in service.log()
 
 
-def test_unknown_path_is_404(service):
-    status, _ = post(service, "key-1", {"amount": 100}, path="/refund")
+def test_old_charge_path_is_404(service):
+    status, _ = post(service, "key-1", BOB_OWES_ALICE, path="/charge")
 
     assert status == 404
-    assert count_charges(service) == 0
+    assert count_payment_requests(service) == 0
