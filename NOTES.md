@@ -1,0 +1,3 @@
+mon nov 23: The payer-and-payee swap test is a good addition. Without it, "Bob owes Alice $12.50" and "Alice owes Bob $12.50" could be mistaken for the same request if the comparison were careless. It's also a nice detail for your slides.
+
+When the agent proposed something and you changed it. You already have several: you dropped the trivial key-order test, switched to proc.kill() so the tests run on Windows, and added the inbox log line.

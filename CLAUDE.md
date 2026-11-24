@@ -52,6 +52,10 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
 5. **Keep it small.** Prefer the simplest code that is correct. No abstractions,
    config systems, or features beyond the current milestone.
 6. **Update this file** when a decision is approved or changed (see "Design decisions").
+7. **Keep NOTES.md.** After each milestone commit, append a dated entry to `NOTES.md`:
+   what was built, any decision the owner made or overrode, any bug and its cause, and
+   the milestone's commit hash. A commit can't contain its own hash, so commit the
+   entry right after the milestone as a follow-up commit, `Notes: Milestone N`.
 
 ## Out of scope: do not implement
 
