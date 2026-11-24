@@ -1,8 +1,8 @@
-# Crash-Resilient Task Runner
+# Group Bill Splitter on a Crash-Resilient Payment Requester
 
-Final project for an Agentic Software Engineering class. A small Python CLI that runs
-sequential JSON workflows against a mock HTTP service and recovers correctly when it
-crashes mid-step.
+Final project for an Agentic Software Engineering class. A small Python CLI that takes
+an event (one or more shared receipts), works out who owes whom, and sends each payment
+request to a mock HTTP service, recovering correctly if it crashes mid-request.
 
 The owner is comfortable with Python but new to the systems concepts here. Explain the
 "why" behind each design choice in plain language.
@@ -13,11 +13,29 @@ Recovery when an external operation **succeeds** but the runner **crashes before
 recording completion**. On restart, the runner retries the operation with its
 **original idempotency token**, and the service produces **no duplicate effect**.
 
+Concretely: the runner asks Bob for $12.50, the service records the request, and the
+runner dies before writing that down. On restart, Bob must not get a second request.
+
 A demo that crashes *after* the completion record is written proves nothing beyond
 basic checkpointing. Do not build or present that as the main demo.
 
 "Exactly-once" here means: at-least-once delivery by the runner + deduplication by the
 service. Neither side achieves it alone.
+
+The split engine must also be correct: every cent accounted for, everyone settled to
+zero, with the fewest possible payments.
+
+## Terms
+
+- **Event:** the input file. One or more receipts shared by a group of people.
+- **Receipt:** exactly one payer (the person who paid the bill), a list of items (each
+  with a price and the people who shared it), tax, and tip.
+- **Payer** (in a payment request): the person who **owes** money.
+- **Payee** (in a payment request): the person **being paid back**.
+- **Payment request:** one instruction "payer owes payee N cents". Each one is one
+  runner step and one service effect.
+
+Note: a receipt's payer is a payee in settlement. The person who paid the bill is owed.
 
 ## How to work in this repo
 
@@ -28,7 +46,7 @@ service. Neither side achieves it alone.
 3. **Ask before deciding.** Any design decision not already recorded in this file needs
    the owner's approval. Present the options and a recommendation; do not pick silently.
 4. **Commit at every checkpoint.** "Milestone" here means any finished, working chunk
-   of work, not only the four numbered milestones below: a completed milestone, an
+   of work, not only the numbered milestones below: a completed milestone, an
    approved round of changes, a fix, a docs update. Make one commit per checkpoint,
    with tests passing, so any step can be rolled back. Do not commit unapproved work.
 5. **Keep it small.** Prefer the simplest code that is correct. No abstractions,
@@ -42,6 +60,11 @@ service. Neither side achieves it alone.
 - CRC or checksum-based corruption recovery
 - Rust or any non-Python implementation
 - Multiple runners sharing one database
+- Real payments or any real payment provider
+- Accounts, login, or authentication
+- Multiple currencies
+- Editing an event after its run has been created
+- Actions on the inbox page (accept, pay, decline). The inbox is read-only
 
 If a task seems to need one of these, stop and say so instead of building it.
 
@@ -51,12 +74,17 @@ Two processes, each with its own SQLite file:
 
 | Component | Job |
 |---|---|
-| Workflow loader | Parse and validate a JSON list of sequential steps |
-| Runner state store (SQLite) | Per-step status, idempotency token, saved result |
-| Runner loop (CLI) | Walk steps in order, call the service, record results |
-| Mock HTTP service (own SQLite file) | Apply effects; dedupe by idempotency token |
+| Split engine | Pure function: event in, payment list out. No database, no HTTP |
+| Event loader | Parse and validate the event JSON file |
+| Runner state store (SQLite) | Per-step status, idempotency token, stored payment, saved result |
+| Runner loop (CLI) | Call the engine, then send each payment request in order and record results |
+| Mock HTTP service (own SQLite file) | Record payment requests; dedupe by idempotency token |
+| Inbox page (served by the service) | Read-only page listing each person's received requests |
 | Crash injector | Kill the runner at a named point |
 | Tests | Run the runner as a subprocess, crash it, resume it, count effects |
+
+The demo is one command: the runner takes the event file, calls the engine, and sends
+the requests.
 
 There is no separate recovery component. Recovery is the normal loop encountering a
 step that is already `IN_PROGRESS`.
@@ -88,24 +116,35 @@ both: always retry with the original token. **Window C is the project's main dem
 
 Never violate these. If a change would, stop and flag it.
 
+Runner and service:
+
 - The token is durably saved **before** the request is sent.
 - A retry reuses the stored token. Never generate a new token for an `IN_PROGRESS` step.
-- A retry sends the same payload: the copy stored in the runner DB, never re-read
-  from the input file. Steps are independent; no step uses another step's output.
-- The service keeps two tables. `charges` holds the effects; its token column is
-  **not** unique. `idempotency_keys` maps token -> saved request and response; the
+- A retry sends the same payload: the copy stored in the runner DB, never recomputed
+  from the event file. Steps are independent; no step uses another step's output.
+- The service keeps two tables. `payment_requests` holds the effects; its token column
+  is **not** unique. `idempotency_keys` maps token -> saved request and response; the
   token is its primary key, which is the `UNIQUE` constraint.
-- The service inserts the charge and the key row in **one transaction**, and commits
-  before it sends the response.
-- The dedup-disable flag (Milestone 4) skips `idempotency_keys` entirely; it does not
-  change the schema.
+- The service inserts the payment request and the key row in **one transaction**, and
+  commits before it sends the response.
+- The dedup-disable flag skips `idempotency_keys` entirely; it does not change the
+  schema.
 - A step does not start until the previous step is `COMPLETED`.
+
+Split engine:
+
+- All money is integer cents. No floats anywhere in the calculation.
+- Each receipt's shares add up to that receipt's total exactly, to the cent.
+- After the computed payments, every person's balance is exactly zero.
+- The same event always gives the same output, byte for byte. Decision 11 depends on
+  this: if the output varied, a resume would see a "different" input and refuse.
 
 ## Crash injection
 
 - Controlled by an environment variable, e.g. `CRASH_AT=after_effect`.
-- Implemented with `os._exit(1)`, not a raised exception, so no `finally` blocks or
-  cleanup handlers run. It must behave like a real kill.
+- Implemented with `os._exit(...)`, not a raised exception, so no `finally` blocks or
+  cleanup handlers run. It must behave like a real kill. Its exit code must differ
+  from 3 and 4 (decision 10); the exact code is decided in that milestone's plan.
 - Crash points are named and few. The required one sits between the HTTP response
   returning and the completion write.
 
@@ -113,9 +152,13 @@ Never violate these. If a change would, stop and flag it.
 
 - Tests run the runner as a **subprocess** so the crash is a real process death.
 - The main test: crash at window C, assert the step is `IN_PROGRESS` and the service
-  shows exactly 1 effect; resume; assert `COMPLETED` and still exactly 1 effect.
+  shows exactly 1 payment request; resume; assert `COMPLETED` and still exactly 1.
 - **Negative control:** the service has a flag that disables deduplication. A test
-  shows the same scenario then produces 2 effects, proving the main test can fail.
+  shows the same scenario then produces 2 requests, proving the main test can fail.
+- **Split engine fixtures:** the owner writes hand-worked event files and expected
+  answers. Engine tests check against them, plus the engine invariants above.
+- **Greedy baseline:** at least one fixture where the greedy settlement uses more
+  payments than the exact minimum.
 - Every milestone ships with its tests. Run the full suite before proposing a commit.
 
 ## Design decisions
@@ -128,30 +171,45 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 1 | Token generation | Random UUID, saved in the same transaction as `IN_PROGRESS` | APPROVED |
 | 2 | Stack | Standard library only (`http.server`, `urllib.request`, `sqlite3`, `argparse`) + `pytest` | APPROVED |
 | 3 | Same token, different payload | Service rejects with 422. Bodies are compared as canonical JSON, stored as text | APPROVED |
-| 4 | Milestone order | Mock service first, then runner | APPROVED |
-| 5 | Service schema | Two tables: `charges` (effects) and `idempotency_keys` (unique token, saved request and response) | APPROVED |
-| 6 | Counting effects in tests | Tests read the service's SQLite file directly. No `GET` endpoint | APPROVED |
+| 4 | Milestone order | Service, then runner and crash recovery, then split engine, then negative control and inbox (see "Milestones") | APPROVED |
+| 5 | Service schema | Two tables: `payment_requests` (effects) and `idempotency_keys` (unique token, saved request and response) | APPROVED |
+| 6 | Counting effects in tests | Tests read the service's SQLite file directly. The only `GET` route is the inbox page | APPROVED |
 | 7 | Killing processes in tests | `proc.kill()`, so the tests also run on Windows | APPROVED |
 | 8 | Replay visibility | Service prints one `REPLAY key=...` line to stdout when it returns a saved response | APPROVED |
 | 9 | Run identity | One runner database file is one run. Startup prints "new run" or "resuming"; on resume it also prints which step it continues from and that it reuses the stored token | APPROVED |
 | 10 | Service errors | On any failed call the step stays `IN_PROGRESS` and the runner exits; the next start retries with the same token. HTTP timeout of 5 seconds. Exit codes: 0 finished, 3 retryable (no answer, timeout, 5xx), 4 rejected (4xx). The crash injector's exit code must differ from 3 and 4 | APPROVED |
-| 11 | Payload source | The whole input is copied into the runner DB when the run is created; the DB is the source of truth for that run. On resume, if the input differs from the stored copy, the runner refuses to start and sends no requests | APPROVED |
+| 11 | Payload source | When a run is created, the computed payment list is stored in the runner DB; the DB is the source of truth for that run. On resume, the runner recomputes from the event file and refuses to start, sending no requests, if the result differs from the stored list | APPROVED |
 | 12 | Step-to-step data | Steps are independent. No step uses another step's output | APPROVED |
+| 13 | Service endpoint | `POST /payment-requests` with body `{"payer", "payee", "amount_cents"}`; response carries `request_id` | APPROVED |
+| 14 | Event format | One or more receipts. Each receipt: exactly one payer, items (price, sharers), tax, and tip as a percentage of the pre-tax subtotal | APPROVED |
+| 15 | Tax and tip allocation | Proportional to each person's item subtotal on that receipt | APPROVED |
+| 16 | Rounding | Largest-remainder method in integer cents; equal remainders broken alphabetically by name | APPROVED |
+| 17 | Settlement | Exact minimum number of payments. Group size capped at 10 people per event; larger events are rejected. Greedy (largest debtor with largest creditor) kept as a baseline for tests | APPROVED |
+| 18 | Run creation | The runner takes the event file and calls the engine itself, so the demo is one command | APPROVED |
 
 ## Milestones
 
-1. **Mock service with durable idempotency.** One endpoint (e.g. `POST /charge` with
-   an `Idempotency-Key` header), its own SQLite file. Tests: different tokens give two
-   effects; same token gives one effect and identical responses; same token across a
-   service restart still gives one effect.
-2. **Runner happy path.** Workflow loader, state store, runner loop, CLI. A workflow
-   runs start to finish; re-running a finished workflow does nothing.
-3. **Crash injection and recovery.** `CRASH_AT` crash points; resume picks up
-   `IN_PROGRESS` steps with the original token. The window C test lives here.
-4. **Negative control and demo.** Dedup-disable flag on the service, the test showing
-   a duplicate effect without it, and a short scripted demo.
+Priority if time runs short: the inbox page slips first. The split engine is a
+must-have.
 
-Current milestone: **2 (not started)**. Milestone 1 is complete and committed.
+1. **Mock service with durable idempotency.** Done (`/charge` version).
+2. **Service pivot.** Rename to payment requests (decision 13, `payment_requests`
+   table, `request_id`); update tests; restore a key-order test now that the body has
+   several fields. Owner writes the engine fixtures the same day.
+3. **Runner happy path.** Event loader, state store, runner loop, CLI, startup
+   messages, exit codes, refusal on a changed input. Built against a hand-written
+   payment list until the engine exists. A run finishes; re-running does nothing.
+4. **Crash injection and recovery.** `CRASH_AT` crash points; window B and C tests.
+5. **Split engine.** Shares with largest remainder, exact-minimum settlement, greedy
+   baseline. Tests against the owner's fixtures and the engine invariants. The runner
+   switches to calling the engine.
+6. **Negative control and inbox.** Dedup-disable flag and the duplicate test;
+   read-only inbox page.
+7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
+   one request per payment. Short scripted demo and README.
+
+Current milestone: **2 (not started)**. Milestone 1 is complete and committed. The
+pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)
 
@@ -160,3 +218,5 @@ Current milestone: **2 (not started)**. Milestone 1 is complete and committed.
 - One runner per database. Two runners resuming the same run is undefined.
 - Tokens are kept forever. Real services expire them, which reopens the duplicate window.
 - Only works against services that honor idempotency tokens.
+- Names are identities. Two different people with the same name are one person.
+- At most 10 people per event, because exact-minimum settlement is exponential.
