@@ -90,8 +90,8 @@ Never violate these. If a change would, stop and flag it.
 
 - The token is durably saved **before** the request is sent.
 - A retry reuses the stored token. Never generate a new token for an `IN_PROGRESS` step.
-- A retry sends the same payload. If a step's input depends on an earlier step's
-  output, read that output from the runner DB; never recompute it.
+- A retry sends the same payload: the copy stored in the runner DB, never re-read
+  from the input file. Steps are independent; no step uses another step's output.
 - The service keeps two tables. `charges` holds the effects; its token column is
   **not** unique. `idempotency_keys` maps token -> saved request and response; the
   token is its primary key, which is the `UNIQUE` constraint.
@@ -133,18 +133,10 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 6 | Counting effects in tests | Tests read the service's SQLite file directly. No `GET` endpoint | APPROVED |
 | 7 | Killing processes in tests | `proc.kill()`, so the tests also run on Windows | APPROVED |
 | 8 | Replay visibility | Service prints one `REPLAY key=...` line to stdout when it returns a saved response | APPROVED |
-
-### Open questions (decide in the Milestone 2 plan; do not resolve silently)
-
-1. **Run identity.** How does the runner know which run it is resuming? (Candidate:
-   one runner database file is one run.)
-2. **Service errors.** What does the runner do when the service is down, times out,
-   or returns an error such as 422? The lifecycle only covers success. (Candidate:
-   leave the step `IN_PROGRESS`, exit non-zero, retry on the next start.)
-3. **Source of a retry's payload.** Re-read from the workflow file, or save the payload
-   next to the token at intent time and resend the saved copy?
-4. **Step-to-step data.** Can a step's input reference an earlier step's output? If
-   yes, what is the syntax; if no, say steps are independent.
+| 9 | Run identity | One runner database file is one run. Startup prints "new run" or "resuming"; on resume it also prints which step it continues from and that it reuses the stored token | APPROVED |
+| 10 | Service errors | On any failed call the step stays `IN_PROGRESS` and the runner exits; the next start retries with the same token. HTTP timeout of 5 seconds. Exit codes: 0 finished, 3 retryable (no answer, timeout, 5xx), 4 rejected (4xx). The crash injector's exit code must differ from 3 and 4 | APPROVED |
+| 11 | Payload source | The whole input is copied into the runner DB when the run is created; the DB is the source of truth for that run. On resume, if the input differs from the stored copy, the runner refuses to start and sends no requests | APPROVED |
+| 12 | Step-to-step data | Steps are independent. No step uses another step's output | APPROVED |
 
 ## Milestones
 
