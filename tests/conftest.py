@@ -1,12 +1,17 @@
 import socket
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-SERVICE = Path(__file__).resolve().parent.parent / "service.py"
+ROOT = Path(__file__).resolve().parent.parent
+SERVICE = ROOT / "service.py"
+RUNNER = ROOT / "runner.py"
 
 
 class ServiceProcess:
@@ -40,6 +45,33 @@ class ServiceProcess:
     def log(self):
         return self.log_path.read_text()
 
+    def rows(self):
+        """Payment requests recorded by the service, read straight from its DB."""
+        conn = sqlite3.connect(self.db_path)
+        try:
+            return conn.execute(
+                "SELECT idempotency_key, payer, payee, amount_cents"
+                " FROM payment_requests ORDER BY id"
+            ).fetchall()
+        finally:
+            conn.close()
+
+    def count_payment_requests(self):
+        return len(self.rows())
+
+
+def run_runner(db, payments_file, service_url, timeout=None):
+    """Run the runner as a real subprocess. Returns the CompletedProcess."""
+    args = [
+        sys.executable, str(RUNNER),
+        "--db", str(db),
+        "--payments", str(payments_file),
+        "--service-url", service_url,
+    ]
+    if timeout is not None:
+        args += ["--timeout", str(timeout)]
+    return subprocess.run(args, capture_output=True, text=True, timeout=30)
+
 
 def free_port():
     with socket.socket() as s:
@@ -66,3 +98,51 @@ def service(tmp_path):
     svc.start()
     yield svc
     svc.kill()
+
+
+class StubService:
+    """A fake service for answers the real one never gives (5xx, 4xx, slow, wrong echo).
+
+    Set `status` and `body` for the reply, or `delay` to answer late.
+    """
+
+    def __init__(self):
+        self.status = 200
+        self.body = "{}"
+        self.delay = 0
+        self.requests = 0
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                stub.requests += 1
+                time.sleep(stub.delay)
+                data = stub.body.encode()
+                try:
+                    self.send_response(stub.status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    pass  # the client gave up (timeout test)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def stub_service():
+    stub = StubService()
+    yield stub
+    stub.close()

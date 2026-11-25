@@ -1,0 +1,5 @@
+[
+  {"payer": "Bob", "payee": "Alice", "amount_cents": 1250},
+  {"payer": "Carol", "payee": "Alice", "amount_cents": 3400},
+  {"payer": "Dave", "payee": "Carol", "amount_cents": 875}
+]

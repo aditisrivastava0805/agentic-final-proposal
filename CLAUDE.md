@@ -79,7 +79,8 @@ Two processes, each with its own SQLite file:
 | Component | Job |
 |---|---|
 | Split engine | Pure function: event in, payment list out. No database, no HTTP |
-| Event loader | Parse and validate the event JSON file |
+| Payments loader | Parse and validate a hand-written payments file (Milestone 3; replaced by the engine in Milestone 5) |
+| Event loader | Parse and validate the event JSON file (Milestone 5) |
 | Runner state store (SQLite) | Per-step status, idempotency token, stored payment, saved result |
 | Runner loop (CLI) | Call the engine, then send each payment request in order and record results |
 | Mock HTTP service (own SQLite file) | Record payment requests; dedupe by idempotency token |
@@ -190,6 +191,12 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 16 | Rounding | Largest-remainder method in integer cents; equal remainders broken alphabetically by name | APPROVED |
 | 17 | Settlement | Exact minimum number of payments. Group size capped at 10 people per event; larger events are rejected. Greedy (largest debtor with largest creditor) kept as a baseline for tests | APPROVED |
 | 18 | Run creation | The runner takes the event file and calls the engine itself, so the demo is one command | APPROVED |
+| 19 | Payments file format | A top-level JSON list of `{"payer", "payee", "amount_cents"}`, the same shape as the service body. Until Milestone 5, decision 11's "event file" means this file | APPROVED |
+| 20 | More exit codes | 2 invalid payments file or arguments (argparse's code); 5 payments file differs from the stored run, nothing sent; 6 service returned a different result | APPROVED |
+| 21 | Empty payments list | Rejected as invalid (exit 2), because zero stored steps is how the runner recognizes a new run. Revisit in Milestone 5 if the engine can output zero payments | APPROVED |
+| 22 | HTTP timeout | `--timeout` CLI argument, default 5 seconds (decision 10) | APPROVED |
+| 23 | Run DB schema | One `steps` table: position, payer, payee, amount_cents, status, token, response_status, response_body. A CHECK makes the database refuse a non-PENDING step without a token | APPROVED |
+| 24 | Verifying a 200 | Before marking `COMPLETED`, the response must contain `request_id` and echo payer, payee, and amount_cents exactly as stored (compared as JSON, so types count). On a mismatch, print both, leave the step `IN_PROGRESS`, and exit 6 | APPROVED |
 
 ## Milestones
 
@@ -200,7 +207,7 @@ must-have.
 2. **Service pivot.** Done. Rename to payment requests (decision 13, `payment_requests`
    table, `request_id`); update tests; restore a key-order test now that the body has
    several fields. Owner writes the engine fixtures the same day.
-3. **Runner happy path.** Event loader, state store, runner loop, CLI, startup
+3. **Runner happy path.** Payments loader (decision 19), state store, runner loop, CLI, startup
    messages, exit codes, refusal on a changed input. Built against a hand-written
    payment list until the engine exists. A run finishes; re-running does nothing.
 4. **Crash injection and recovery.** `CRASH_AT` crash points; window B and C tests.
@@ -212,7 +219,7 @@ must-have.
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
 
-Current milestone: **3 (not started)**. Milestones 1 and 2 are complete. The
+Current milestone: **4 (not started)**. Milestones 1, 2, and 3 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)
