@@ -59,3 +59,34 @@ Also added: a payer/payee swap case for the 422 test, so sorting keys can't conf
 "Bob owes Alice" with "Alice owes Bob".
 
 **Bugs:** none.
+
+## 2026-11-25: Milestone 3, runner happy path (`8000ebe`)
+
+**Built:** `runner.py`. On the first start it copies the whole payments list into its
+own SQLite file as `PENDING` steps (one file = one run). For each step in order: set
+`IN_PROGRESS` and save a random UUID token in one transaction, send the request with
+that token, check the response, then save it and set `COMPLETED`. On restart, an
+`IN_PROGRESS` step is retried with its stored token, and the payload always comes from
+the run DB, never the file. If the payments file no longer matches the stored list,
+the runner refuses before sending anything. 28 new runner tests (52 total), all run the
+runner as a subprocess; a small in-test stub server covers 5xx, 4xx, timeout, and
+wrong-echo answers that the real service never gives.
+
+**My decisions (approved from the plan, recorded as decisions 19-23):**
+- Payments file is a plain JSON list of `{payer, payee, amount_cents}`.
+- Exit codes: 2 invalid file/args, 5 payments file changed (nothing sent).
+- Empty payments list rejected for now; revisit in Milestone 5.
+- `--timeout` argument, default 5 seconds, so the timeout test runs in under a second.
+- M3's "event loader" became a "payments loader"; the event loader moves to M5.
+
+**My addition (decision 24):** verify a 200 before marking `COMPLETED`. The response
+must have `request_id` and echo payer, payee, and amount_cents exactly; otherwise print
+both, leave the step `IN_PROGRESS`, and exit 6.
+
+**Agent catch while implementing my addition:** in Python `1250.0 == 1250` and
+`True == 1`, so a plain dict comparison would accept a float or bool echo. The check
+compares canonical JSON text instead, and the test includes a float-amount echo.
+
+**Bugs:** none in the code. The first manual smoke run failed with "no such file or
+directory" because of a zsh quoting quirk in the shell script (a command stored in a
+variable isn't split into words); rerun with a shell function, it worked.
