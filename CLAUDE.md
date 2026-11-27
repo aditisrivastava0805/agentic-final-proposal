@@ -149,7 +149,7 @@ Split engine:
 - Controlled by an environment variable, e.g. `CRASH_AT=after_effect`.
 - Implemented with `os._exit(...)`, not a raised exception, so no `finally` blocks or
   cleanup handlers run. It must behave like a real kill. Its exit code must differ
-  from 3 and 4 (decision 10); the exact code is decided in that milestone's plan.
+  from 3 and 4 (decision 10); it is 7 (decision 26).
 - Crash points are named and few. The required one sits between the HTTP response
   returning and the completion write.
 
@@ -176,7 +176,7 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 1 | Token generation | Random UUID, saved in the same transaction as `IN_PROGRESS` | APPROVED |
 | 2 | Stack | Standard library only (`http.server`, `urllib.request`, `sqlite3`, `argparse`) + `pytest` | APPROVED |
 | 3 | Same token, different payload | Service rejects with 422. Bodies are compared as canonical JSON, stored as text | APPROVED |
-| 4 | Milestone order | Service, then runner and crash recovery, then split engine, then negative control and inbox (see "Milestones") | APPROVED |
+| 4 | Milestone order | Service, then runner, then crash recovery with the negative control, then split engine, then inbox (see "Milestones"). Negative control moved from M6 to M4 (decision 31) | APPROVED |
 | 5 | Service schema | Two tables: `payment_requests` (effects) and `idempotency_keys` (unique token, saved request and response) | APPROVED |
 | 6 | Counting effects in tests | Tests read the service's SQLite file directly. The only `GET` route is the inbox page | APPROVED |
 | 7 | Killing processes in tests | `proc.kill()`, so the tests also run on Windows | APPROVED |
@@ -197,6 +197,16 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 22 | HTTP timeout | `--timeout` CLI argument, default 5 seconds (decision 10) | APPROVED |
 | 23 | Run DB schema | One `steps` table: position, payer, payee, amount_cents, status, token, response_status, response_body. A CHECK makes the database refuse a non-PENDING step without a token | APPROVED |
 | 24 | Verifying a 200 | Before marking `COMPLETED`, the response must contain `request_id` and echo payer, payee, and amount_cents exactly as stored (compared as JSON, so types count). On a mismatch, print both, leave the step `IN_PROGRESS`, and exit 6 | APPROVED |
+| 25 | Crash point names | `CRASH_AT` is one of `before_intent` (A), `after_intent` (B), `after_effect` (C), `after_complete` (D) | APPROVED |
+| 26 | Crash exit code | `os._exit(7)`; 7 means only "killed by the crash injector" | APPROVED |
+| 27 | Crash step | `CRASH_ON_STEP=K`, 1-based, default 1. The crash fires whenever step K reaches the point, including on a resume if the variable is still set | APPROVED |
+| 28 | Bad crash settings | Unknown `CRASH_AT`, or `CRASH_ON_STEP` that is not a positive integer: exit 2 before anything runs, so a typo cannot silently disable the crash | APPROVED |
+| 29 | Window C crash location | Immediately after `send()` returns, before the response is checked or `COMPLETED` is written | APPROVED |
+| 30 | Flush before crash | stdout is flushed just before `os._exit`, so earlier output is not lost. It writes text only and touches no database state | APPROVED |
+| 31 | Negative control timing | The dedup-disable flag and its duplicate test ship in M4, not M6 | APPROVED |
+| 32 | `--no-dedup` behaviour | Service flag that skips the `idempotency_keys` lookup and insert entirely; schema unchanged. Side effect: same key with a different body is no longer rejected with 422. Startup prints a `dedup DISABLED` warning | APPROVED |
+| 33 | Armed-crash notice | When `CRASH_AT` is set, the runner prints `crash injection armed: CRASH_AT=<point> on payment <K>` at startup, so a leftover variable is obvious in a manual demo | APPROVED |
+| 34 | `CRASH_ON_STEP` without `CRASH_AT` | Rejected with exit 2 before anything runs, so a half-set crash cannot silently do nothing | APPROVED |
 
 ## Milestones
 
@@ -210,16 +220,16 @@ must-have.
 3. **Runner happy path.** Payments loader (decision 19), state store, runner loop, CLI, startup
    messages, exit codes, refusal on a changed input. Built against a hand-written
    payment list until the engine exists. A run finishes; re-running does nothing.
-4. **Crash injection and recovery.** `CRASH_AT` crash points; window B and C tests.
+4. **Crash injection, recovery, and negative control.** `CRASH_AT` crash points;
+   window A-D tests; `--no-dedup` service flag and the duplicate test.
 5. **Split engine.** Shares with largest remainder, exact-minimum settlement, greedy
    baseline. Tests against the owner's fixtures and the engine invariants. The runner
    switches to calling the engine.
-6. **Negative control and inbox.** Dedup-disable flag and the duplicate test;
-   read-only inbox page.
+6. **Inbox.** Read-only inbox page. (The negative control moved to M4.)
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
 
-Current milestone: **4 (not started)**. Milestones 1, 2, and 3 are complete. The
+Current milestone: **5 (not started)**. Milestones 1 through 4 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)

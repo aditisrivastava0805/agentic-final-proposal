@@ -191,3 +191,23 @@ def test_old_charge_path_is_404(service):
 
     assert status == 404
     assert count_payment_requests(service) == 0
+
+
+def test_no_dedup_records_every_request(no_dedup_service):
+    """Negative control flag: the same key twice gives two payment requests."""
+    first = post(no_dedup_service, "key-1", BOB_OWES_ALICE)
+    second = post(no_dedup_service, "key-1", BOB_OWES_ALICE)
+
+    assert first[0] == second[0] == 200
+    assert json.loads(first[1])["request_id"] != json.loads(second[1])["request_id"]
+    assert count_payment_requests(no_dedup_service) == 2
+    assert "REPLAY" not in no_dedup_service.log()
+    assert "dedup DISABLED" in no_dedup_service.log()
+
+    conn = sqlite3.connect(no_dedup_service.db_path)
+    try:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert {"payment_requests", "idempotency_keys"} <= tables  # schema unchanged
+        assert conn.execute("SELECT COUNT(*) FROM idempotency_keys").fetchone()[0] == 0
+    finally:
+        conn.close()

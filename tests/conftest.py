@@ -1,3 +1,4 @@
+import os
 import socket
 import sqlite3
 import subprocess
@@ -17,7 +18,8 @@ RUNNER = ROOT / "runner.py"
 class ServiceProcess:
     """The mock service running as a real subprocess with its own DB file."""
 
-    def __init__(self, tmp_path):
+    def __init__(self, tmp_path, no_dedup=False):
+        self.no_dedup = no_dedup
         self.db_path = tmp_path / "service.db"
         self.log_path = tmp_path / "service.log"
         self.proc = None
@@ -27,8 +29,11 @@ class ServiceProcess:
         port = free_port()
         self.url = f"http://127.0.0.1:{port}"
         log = open(self.log_path, "a")
+        args = [sys.executable, str(SERVICE), "--db", str(self.db_path), "--port", str(port)]
+        if self.no_dedup:
+            args.append("--no-dedup")
         self.proc = subprocess.Popen(
-            [sys.executable, str(SERVICE), "--db", str(self.db_path), "--port", str(port)],
+            args,
             stdout=log,
             stderr=subprocess.STDOUT,
         )
@@ -60,8 +65,14 @@ class ServiceProcess:
         return len(self.rows())
 
 
-def run_runner(db, payments_file, service_url, timeout=None):
-    """Run the runner as a real subprocess. Returns the CompletedProcess."""
+def run_runner(db, payments_file, service_url, timeout=None, env=None):
+    """Run the runner as a real subprocess. Returns the CompletedProcess.
+
+    `env` adds environment variables, e.g. {"CRASH_AT": "after_effect"}. Crash
+    variables from the surrounding shell are always removed first.
+    """
+    full_env = {k: v for k, v in os.environ.items() if k not in ("CRASH_AT", "CRASH_ON_STEP")}
+    full_env.update(env or {})
     args = [
         sys.executable, str(RUNNER),
         "--db", str(db),
@@ -70,7 +81,7 @@ def run_runner(db, payments_file, service_url, timeout=None):
     ]
     if timeout is not None:
         args += ["--timeout", str(timeout)]
-    return subprocess.run(args, capture_output=True, text=True, timeout=30)
+    return subprocess.run(args, capture_output=True, text=True, timeout=30, env=full_env)
 
 
 def free_port():
@@ -95,6 +106,15 @@ def wait_until_listening(port, proc, timeout=5):
 @pytest.fixture
 def service(tmp_path):
     svc = ServiceProcess(tmp_path)
+    svc.start()
+    yield svc
+    svc.kill()
+
+
+@pytest.fixture
+def no_dedup_service(tmp_path):
+    """The real service started with --no-dedup (the negative control)."""
+    svc = ServiceProcess(tmp_path, no_dedup=True)
     svc.start()
     yield svc
     svc.kill()

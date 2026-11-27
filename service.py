@@ -4,7 +4,11 @@ One endpoint: POST /payment-requests with an Idempotency-Key header and a JSON
 body {"payer": <name>, "payee": <name>, "amount_cents": <positive integer>}.
 The payer is the person who owes; the payee is the person being paid back.
 
-Run with: python service.py --db PATH --port N
+Run with: python service.py --db PATH --port N [--no-dedup]
+
+--no-dedup is the negative control: it skips the idempotency_keys table
+entirely (no lookup, no insert), so every request becomes a new payment
+request. Tests use it to prove the crash-recovery test can fail.
 """
 
 import argparse
@@ -46,8 +50,8 @@ def canonical(body):
     return json.dumps(body, sort_keys=True, separators=(",", ":"))
 
 
-def create_payment_request(db_path, key, body):
-    """Record a payment request at most once per key.
+def create_payment_request(db_path, key, body, dedup=True):
+    """Record a payment request at most once per key (any number of times if not dedup).
 
     Returns (status, response_body, replayed).
     """
@@ -57,7 +61,7 @@ def create_payment_request(db_path, key, body):
         # The lookup and both inserts share one transaction: the payment
         # request and its key are saved together or not at all.
         conn.execute("BEGIN IMMEDIATE")
-        saved = conn.execute(
+        saved = None if not dedup else conn.execute(
             "SELECT request_body, response_status, response_body"
             " FROM idempotency_keys WHERE key = ?",
             (key,),
@@ -85,12 +89,13 @@ def create_payment_request(db_path, key, body):
                 "amount_cents": body["amount_cents"],
             }
         )
-        conn.execute(
-            "INSERT INTO idempotency_keys"
-            " (key, request_body, response_status, response_body)"
-            " VALUES (?, ?, ?, ?)",
-            (key, request_body, status, response_body),
-        )
+        if dedup:
+            conn.execute(
+                "INSERT INTO idempotency_keys"
+                " (key, request_body, response_status, response_body)"
+                " VALUES (?, ?, ?, ?)",
+                (key, request_body, status, response_body),
+            )
         conn.execute("COMMIT")
         return status, response_body, False
     finally:
@@ -133,7 +138,9 @@ class Handler(BaseHTTPRequestHandler):
             }
             return self.reply(400, json.dumps(error))
 
-        status, response_body, replayed = create_payment_request(self.server.db_path, key, body)
+        status, response_body, replayed = create_payment_request(
+            self.server.db_path, key, body, self.server.dedup
+        )
         if replayed:
             print(
                 f"REPLAY key={key}: returning saved response, no new payment request",
@@ -161,12 +168,20 @@ def main():
     parser = argparse.ArgumentParser(description="Mock payment request service")
     parser.add_argument("--db", required=True, help="path to the service's SQLite file")
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument(
+        "--no-dedup",
+        action="store_true",
+        help="negative control: ignore Idempotency-Key, record every request",
+    )
     args = parser.parse_args()
 
     init_db(args.db)
     server = HTTPServer(("127.0.0.1", args.port), Handler)
     server.db_path = args.db
+    server.dedup = not args.no_dedup
     print(f"service listening on 127.0.0.1:{args.port} db={args.db}", flush=True)
+    if args.no_dedup:
+        print("WARNING: dedup DISABLED (--no-dedup): repeated keys create new requests", flush=True)
     server.serve_forever()
 
 

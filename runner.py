@@ -20,10 +20,18 @@ Exit codes:
   4 rejected by the service (4xx); the step stays IN_PROGRESS
   5 payments file differs from the stored run; nothing was sent
   6 service answered 200 but with a different result; the step stays IN_PROGRESS
+  7 killed on purpose by the crash injector (see below)
+
+Crash injection (for tests and the demo):
+  CRASH_AT=<point>    one of before_intent, after_intent, after_effect, after_complete
+  CRASH_ON_STEP=<K>   which payment to crash on (1-based, default 1)
+The runner then dies with os._exit(7) at that point of payment K. os._exit skips
+finally blocks and cleanup handlers, so it behaves like a real kill.
 """
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 import urllib.error
@@ -36,6 +44,14 @@ EXIT_RETRYABLE = 3
 EXIT_REJECTED = 4
 EXIT_CHANGED = 5
 EXIT_MISMATCH = 6
+EXIT_CRASH = 7
+
+# Crash points, one per crash window (see CLAUDE.md):
+#   before_intent   A: step still PENDING, no token saved
+#   after_intent    B: IN_PROGRESS with a token, request not sent yet
+#   after_effect    C: the service answered, COMPLETED not saved yet
+#   after_complete  D: COMPLETED saved
+CRASH_POINTS = ("before_intent", "after_intent", "after_effect", "after_complete")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS steps (
@@ -55,6 +71,44 @@ CREATE TABLE IF NOT EXISTS steps (
 
 class InvalidPayments(Exception):
     pass
+
+
+class InvalidArguments(Exception):
+    pass
+
+
+def parse_crash(env):
+    """Read CRASH_AT / CRASH_ON_STEP. Returns None or (point, step).
+
+    Bad values are an error rather than ignored: a typo must not silently
+    turn the crash off.
+    """
+    point = env.get("CRASH_AT")
+    step_text = env.get("CRASH_ON_STEP")
+    if not point:
+        if step_text is not None:
+            raise InvalidArguments("CRASH_ON_STEP is set but CRASH_AT is not")
+        return None
+    if point not in CRASH_POINTS:
+        raise InvalidArguments(
+            f"unknown CRASH_AT={point!r}; expected one of {', '.join(CRASH_POINTS)}"
+        )
+    if step_text is None:
+        return point, 1
+    if not step_text.isdigit() or int(step_text) < 1:
+        raise InvalidArguments(f"CRASH_ON_STEP must be a positive integer, got {step_text!r}")
+    return point, int(step_text)
+
+
+def maybe_crash(crash, point, position):
+    """Die here, like a real kill, if this is the armed crash point."""
+    if crash != (point, position):
+        return
+    print(f"CRASH_AT={point} on payment {position}: exiting with code {EXIT_CRASH}")
+    # os._exit skips Python's output buffers. Flush so the lines printed so far
+    # are not lost; this writes text only and touches no database state.
+    sys.stdout.flush()
+    os._exit(EXIT_CRASH)
 
 
 def load_payments(path):
@@ -175,7 +229,7 @@ def announce(steps):
     print(f"resuming: all {len(steps)} payments already COMPLETED, nothing to send")
 
 
-def run(db_path, payments, service_url, timeout):
+def run(db_path, payments, service_url, timeout, crash=None):
     conn = connect(db_path)
     try:
         steps = load_steps(conn)
@@ -195,12 +249,16 @@ def run(db_path, payments, service_url, timeout):
             if status == "COMPLETED":
                 continue
             if status == "PENDING":
+                maybe_crash(crash, "before_intent", position)
                 token = start_step(conn, position)
             # IN_PROGRESS: keep the stored token. Never make a new one for a started step.
+            maybe_crash(crash, "after_intent", position)
 
             # The payload comes from the stored row, never from the payments file.
             payload = {"payer": payer, "payee": payee, "amount_cents": amount}
             http_status, body = send(service_url, token, payload, timeout)
+            # Window C: the service may have recorded the effect, we haven't.
+            maybe_crash(crash, "after_effect", position)
 
             if http_status == 200:
                 if not response_matches(body, payload):
@@ -215,6 +273,7 @@ def run(db_path, payments, service_url, timeout):
                     f"payment {position}/{total}: {payer} owes {payee} {amount} cents"
                     f" -> request_id {request_id}"
                 )
+                maybe_crash(crash, "after_complete", position)
             elif http_status is not None and 400 <= http_status < 500:
                 print(f"payment {position}/{total}: rejected with {http_status}: {body}")
                 return EXIT_REJECTED
@@ -241,11 +300,20 @@ def main():
     args = parser.parse_args()
 
     try:
+        crash = parse_crash(os.environ)
+    except InvalidArguments as error:
+        print(f"invalid crash settings: {error}")
+        return EXIT_INVALID
+    if crash is not None:
+        # Loud on purpose: a leftover env var during a demo must be obvious.
+        print(f"crash injection armed: CRASH_AT={crash[0]} on payment {crash[1]}")
+
+    try:
         payments = load_payments(args.payments)
     except InvalidPayments as error:
         print(f"invalid payments file: {error}")
         return EXIT_INVALID
-    return run(args.db, payments, args.service_url, args.timeout)
+    return run(args.db, payments, args.service_url, args.timeout, crash)
 
 
 if __name__ == "__main__":
