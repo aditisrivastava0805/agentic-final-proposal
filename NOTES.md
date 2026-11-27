@@ -90,3 +90,35 @@ compares canonical JSON text instead, and the test includes a float-amount echo.
 **Bugs:** none in the code. The first manual smoke run failed with "no such file or
 directory" because of a zsh quoting quirk in the shell script (a command stored in a
 variable isn't split into words); rerun with a shell function, it worked.
+
+## 2026-11-26: Milestone 4, crash injection, recovery, and negative control (`ec78c00`)
+
+**Built:** crash injection in `runner.py`. `CRASH_AT` names one of four points, one
+per crash window: `before_intent` (A), `after_intent` (B), `after_effect` (C),
+`after_complete` (D). `CRASH_ON_STEP=K` picks the step (default 1). The runner dies
+with `os._exit(7)`, so no `finally` blocks or cleanup run, just like a real kill. The
+service gained `--no-dedup`, which skips the `idempotency_keys` table entirely.
+14 new tests (66 total), all with the runner and service as real subprocesses.
+
+**The main demo (window C) works:** with a crash after the service recorded step 2,
+step 2 is `IN_PROGRESS` and the service has 2 requests. On resume the runner retries
+with the same token, the service logs `REPLAY` for that key and returns the saved
+response (`request_id` 2), and the total stays at 3. **Negative control:** the same
+scenario against `--no-dedup` gives 4 requests, two with step 2's token. The runner
+behaves identically in both, so "no duplicate" comes from runner + service together.
+
+**My decisions (approved from the plan, recorded as decisions 25-32):**
+- Crash point names, exit code 7, `CRASH_ON_STEP` 1-based with default 1.
+- Unknown `CRASH_AT` or bad `CRASH_ON_STEP` is exit 2, so a typo can't disable a crash.
+- The window C crash sits right after `send()` returns, before the response check.
+- stdout is flushed before `os._exit`, otherwise earlier output is lost.
+- Negative control moved from M6 into M4 (decision 4 updated; M6 is now inbox only).
+- `--no-dedup` skips the keys table; side effect: no 422 for a reused key.
+
+**My changes to the plan:**
+- Startup line `crash injection armed: CRASH_AT=... on payment K` when a crash is set,
+  so a leftover env var is obvious in a demo, with a test (decision 33).
+- `CRASH_ON_STEP` without `CRASH_AT` is rejected with exit 2 (decision 34). The agent
+  had first added this unasked, removed it as unapproved, and flagged it; I approved it.
+
+**Bugs:** none.
