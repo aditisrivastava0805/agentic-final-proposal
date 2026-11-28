@@ -1,0 +1,21 @@
+{
+  "description": "Real outings, names scrubbed: three meals plus rides, each split evenly. Exact shares summed across the event and rounded once: Alex, Harper and Jordan each owe 2920.5 cents and Indy 804.5; 2 leftover cents go alphabetically to Alex and Harper. Hand notes reached $29.205, which nobody can pay. ASSUMES Alex paid every receipt.",
+  "input": {
+    "receipts": [
+      {"id": "de nada's",   "payer": "Alex", "total_cents": 1622, "split_evenly_among": ["Alex", "Harper", "Indy", "Jordan"]},
+      {"id": "ride back 1", "payer": "Alex", "total_cents": 1596, "split_evenly_among": ["Alex", "Harper", "Indy", "Jordan"]},
+      {"id": "buford's 1",  "payer": "Alex", "total_cents": 1659, "split_evenly_among": ["Alex", "Harper", "Jordan"]},
+      {"id": "lyft back 1", "payer": "Alex", "total_cents": 1896, "split_evenly_among": ["Alex", "Harper", "Jordan"]},
+      {"id": "buford's 2",  "payer": "Alex", "total_cents": 793,  "split_evenly_among": ["Alex", "Harper", "Jordan"]},
+      {"id": "lyft back 2", "payer": "Alex", "total_cents": 2000, "split_evenly_among": ["Alex", "Harper", "Jordan"]}
+    ]
+  },
+  "expected": {
+    "shares_cents": {"Alex": 2921, "Harper": 2921, "Indy": 804, "Jordan": 2920},
+    "payments": [
+      {"payer": "Harper", "payee": "Alex", "amount_cents": 2921},
+      {"payer": "Indy",   "payee": "Alex", "amount_cents": 804},
+      {"payer": "Jordan", "payee": "Alex", "amount_cents": 2920}
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "description": "Two payers. Net balances: Alex +7000, Blair +5000, Casey -4000, Drew -3000, Emery -5000. The minimum is 3 payments (unique). Greedy (largest debtor pays largest creditor) uses 4: Emery->Alex 5000, Casey->Blair 4000, Drew->Alex 2000, Drew->Blair 1000.",
+  "input": {
+    "receipts": [
+      {
+        "id": "dinner",
+        "payer": "Alex",
+        "items": [
+          {"name": "steak", "price_cents": 4000, "shared_by": ["Casey"]},
+          {"name": "pasta", "price_cents": 3000, "shared_by": ["Drew"]}
+        ],
+        "tax_cents": 0,
+        "tip_cents": 0
+      },
+      {
+        "id": "gas",
+        "payer": "Blair",
+        "items": [
+          {"name": "gas", "price_cents": 5000, "shared_by": ["Emery"]}
+        ],
+        "tax_cents": 0,
+        "tip_cents": 0
+      }
+    ]
+  },
+  "expected": {
+    "shares_cents": {"Alex": 0, "Blair": 0, "Casey": 4000, "Drew": 3000, "Emery": 5000},
+    "payments": [
+      {"payer": "Casey", "payee": "Alex",  "amount_cents": 4000},
+      {"payer": "Drew",  "payee": "Alex",  "amount_cents": 3000},
+      {"payer": "Emery", "payee": "Blair", "amount_cents": 5000}
+    ],
+    "greedy_baseline_payment_count": 4
+  }
+}
