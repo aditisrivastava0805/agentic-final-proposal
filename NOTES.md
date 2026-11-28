@@ -122,3 +122,41 @@ behaves identically in both, so "no duplicate" comes from runner + service toget
   had first added this unasked, removed it as unapproved, and flagged it; I approved it.
 
 **Bugs:** none.
+
+## 2026-11-27: Milestone 5, split engine (`ad33662`)
+
+**Built:** `split.py`, a pure function from an event file to payments. Each person's
+share is computed exactly with fractions, summed across the whole event, and rounded
+once to cents (largest remainder, ties alphabetical), so shares always add up to the
+event total. Settlement finds the exact minimum number of payments: split the people
+into as many zero-sum groups as possible, since a group of m people settles in m - 1
+payments. The search is over subsets, which is why events are capped at 10 people.
+Greedy (largest debtor pays largest creditor) is kept only as a test baseline. The
+runner now takes `--event` and calls the engine, so the demo is one command; the window
+C test and the `--no-dedup` negative control now run on engine-computed payments.
+104 tests (40 new in `test_split.py`, plus runner tests for a cosmetic event change
+resuming normally and a zero-payment event creating no run).
+
+**Results:** all four of my hand-worked fixtures match exactly, shares and payments.
+On `greedy_loses.json` greedy uses 4 payments and the engine 3. 300 seeded random
+events settle to zero and match an independent brute-force minimum.
+
+**My decisions (recorded in CLAUDE.md):**
+- Fixture format: tax and tip in cents as printed; discounts as negative-price items;
+  itemized or split-evenly receipts; tax and tip proportional to each person's
+  post-discount subtotal; rounding once across the event (decisions 14-17 revised).
+- Among several minimum settlements, a fixed search order over sorted names picks one;
+  payments are output sorted by (payer, payee) (35).
+- An event needing zero payments: `nothing to send`, exit 0, no run created (36).
+- `--event` replaces `--payments`; the payments loader is removed (37).
+- A person whose discount makes their subtotal negative is rejected (38).
+- Receipt `id` is required and unique (39).
+- Confirmed that I paid every receipt in `outings_even_split.json`.
+
+**My changes to the agent's work:** the agent rejected unknown keys everywhere,
+including at the top level of the event file. I asked for an optional top-level
+`"description"` string (and nothing else new), with a test. Zero-cent items allowed.
+
+**Bugs:** one, in a test, not the engine. The "11 people" validation case listed P0-P10
+as sharers but left the receipt's payer as Alex, so the event had 12 people and the
+error message didn't match. Fixed by making P0 the payer.
