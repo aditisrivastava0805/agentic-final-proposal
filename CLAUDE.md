@@ -233,7 +233,7 @@ must-have.
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
 
-Current milestone: **5 (in progress)**. Milestones 1 through 4 are complete. The
+Current milestone: **6 (not started)**. Milestones 1 through 5 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)
