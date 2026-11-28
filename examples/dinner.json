@@ -1,0 +1,15 @@
+{
+  "receipts": [
+    {
+      "id": "dinner",
+      "payer": "Alex",
+      "items": [
+        {"name": "pizza",  "price_cents": 2400, "shared_by": ["Alex", "Bob", "Cam"]},
+        {"name": "salad",  "price_cents": 1000, "shared_by": ["Bob"]},
+        {"name": "drinks", "price_cents": 600,  "shared_by": ["Cam"]}
+      ],
+      "tax_cents": 330,
+      "tip_cents": 800
+    }
+  ]
+}

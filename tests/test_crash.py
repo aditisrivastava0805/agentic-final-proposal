@@ -9,15 +9,15 @@ import json
 import pytest
 
 from conftest import run_runner
-from test_runner import PAYMENTS, steps
+from test_runner import EVENT, steps
 
 EXIT_CRASH = 7
 
 
 @pytest.fixture
-def payments_file(tmp_path):
-    path = tmp_path / "payments.json"
-    path.write_text(json.dumps(PAYMENTS))
+def event_file(tmp_path):
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(EVENT))
     return path
 
 
@@ -45,13 +45,13 @@ def replay_lines(service):
     return [line for line in service.log().splitlines() if line.startswith("REPLAY")]
 
 
-def test_window_c_resume_does_not_duplicate(service, payments_file, run_db):
+def test_window_c_resume_does_not_duplicate(service, event_file, run_db):
     """The main demo: the service recorded step 2, the runner died before saving it."""
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("after_effect", 2))
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("after_effect", 2))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert "crash injection armed: CRASH_AT=after_effect on payment 2" in crashed.stdout
-    assert "payment 1/3: Bob owes Alice 1250 cents -> request_id 1" in crashed.stdout
+    assert "payment 1/3: Casey owes Alex 4000 cents -> request_id 1" in crashed.stdout
     assert "CRASH_AT=after_effect on payment 2: exiting with code 7" in crashed.stdout
     assert statuses(run_db) == ["COMPLETED", "IN_PROGRESS", "PENDING"]
     token_2 = token_of(run_db, 2)
@@ -59,7 +59,7 @@ def test_window_c_resume_does_not_duplicate(service, payments_file, run_db):
     assert len(rows) == 2  # the effect for step 2 happened
     assert rows[1][0] == token_2
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert "crash injection armed" not in resumed.stdout
@@ -74,33 +74,33 @@ def test_window_c_resume_does_not_duplicate(service, payments_file, run_db):
     assert json.loads(steps(run_db)[1][7])["request_id"] == 2
 
 
-def test_window_c_without_dedup_duplicates(no_dedup_service, payments_file, run_db):
+def test_window_c_without_dedup_duplicates(no_dedup_service, event_file, run_db):
     """Negative control: the same scenario with dedup off gives a duplicate.
 
     This proves the main test can fail: its "3, not 4" depends on the service.
     """
     service = no_dedup_service
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("after_effect", 2))
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("after_effect", 2))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert statuses(run_db) == ["COMPLETED", "IN_PROGRESS", "PENDING"]
     token_2 = token_of(run_db, 2)
     assert service.count_payment_requests() == 2
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert statuses(run_db) == ["COMPLETED"] * 3
     assert token_of(run_db, 2) == token_2  # the runner did its part correctly
     rows = service.rows()
     assert len(rows) == 4
-    assert [row[0] for row in rows].count(token_2) == 2  # Carol asked twice
+    assert [row[0] for row in rows].count(token_2) == 2  # Drew asked twice
     assert replay_lines(service) == []
 
 
-def test_window_b_resume_sends_for_the_first_time(service, payments_file, run_db):
+def test_window_b_resume_sends_for_the_first_time(service, event_file, run_db):
     """Intent saved, request never sent. The runner does exactly what it does in C."""
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("after_intent", 2))
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("after_intent", 2))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert statuses(run_db) == ["COMPLETED", "IN_PROGRESS", "PENDING"]
@@ -108,7 +108,7 @@ def test_window_b_resume_sends_for_the_first_time(service, payments_file, run_db
     assert token_2 is not None
     assert service.count_payment_requests() == 1  # step 2 never reached the service
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert "resuming: payment 2 is IN_PROGRESS, retrying with stored token" in resumed.stdout
@@ -120,15 +120,15 @@ def test_window_b_resume_sends_for_the_first_time(service, payments_file, run_db
     assert replay_lines(service) == []  # first time the service sees this key
 
 
-def test_window_a_resume_starts_step_normally(service, payments_file, run_db):
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("before_intent", 2))
+def test_window_a_resume_starts_step_normally(service, event_file, run_db):
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("before_intent", 2))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert statuses(run_db) == ["COMPLETED", "PENDING", "PENDING"]
     assert token_of(run_db, 2) is None
     assert service.count_payment_requests() == 1
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert "resuming: continuing from payment 2 (PENDING)" in resumed.stdout
@@ -137,15 +137,15 @@ def test_window_a_resume_starts_step_normally(service, payments_file, run_db):
     assert replay_lines(service) == []
 
 
-def test_window_d_resume_skips_completed_step(service, payments_file, run_db):
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("after_complete", 2))
+def test_window_d_resume_skips_completed_step(service, event_file, run_db):
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("after_complete", 2))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert statuses(run_db) == ["COMPLETED", "COMPLETED", "PENDING"]
     step_2 = steps(run_db)[1]
     assert service.count_payment_requests() == 2
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert "resuming: continuing from payment 3 (PENDING)" in resumed.stdout
@@ -155,8 +155,8 @@ def test_window_d_resume_skips_completed_step(service, payments_file, run_db):
     assert replay_lines(service) == []
 
 
-def test_crash_on_step_defaults_to_first(service, payments_file, run_db):
-    crashed = run_runner(run_db, payments_file, service.url, env=crash_at("after_effect"))
+def test_crash_on_step_defaults_to_first(service, event_file, run_db):
+    crashed = run_runner(run_db, event_file, service.url, env=crash_at("after_effect"))
 
     assert crashed.returncode == EXIT_CRASH, crashed.stdout
     assert "crash injection armed: CRASH_AT=after_effect on payment 1" in crashed.stdout
@@ -164,9 +164,9 @@ def test_crash_on_step_defaults_to_first(service, payments_file, run_db):
     assert service.count_payment_requests() == 1
 
 
-def test_armed_crash_is_announced_at_startup(service, payments_file, run_db):
+def test_armed_crash_is_announced_at_startup(service, event_file, run_db):
     """A leftover CRASH_AT must be obvious, even before the crash point is reached."""
-    result = run_runner(run_db, payments_file, service.url, env=crash_at("after_complete", 3))
+    result = run_runner(run_db, event_file, service.url, env=crash_at("after_complete", 3))
 
     assert result.returncode == EXIT_CRASH, result.stdout
     lines = result.stdout.splitlines()
@@ -174,18 +174,18 @@ def test_armed_crash_is_announced_at_startup(service, payments_file, run_db):
     assert lines[1] == "new run: 3 payments"
 
 
-def test_crash_twice_in_window_c_then_resume(service, payments_file, run_db):
+def test_crash_twice_in_window_c_then_resume(service, event_file, run_db):
     env = crash_at("after_effect", 2)
-    assert run_runner(run_db, payments_file, service.url, env=env).returncode == EXIT_CRASH
+    assert run_runner(run_db, event_file, service.url, env=env).returncode == EXIT_CRASH
     token_2 = token_of(run_db, 2)
 
     # The retry reaches the service (a replay), then the runner dies again.
-    again = run_runner(run_db, payments_file, service.url, env=env)
+    again = run_runner(run_db, event_file, service.url, env=env)
     assert again.returncode == EXIT_CRASH, again.stdout
     assert statuses(run_db) == ["COMPLETED", "IN_PROGRESS", "PENDING"]
     assert service.count_payment_requests() == 2
 
-    resumed = run_runner(run_db, payments_file, service.url)
+    resumed = run_runner(run_db, event_file, service.url)
 
     assert resumed.returncode == 0, resumed.stdout
     assert statuses(run_db) == ["COMPLETED"] * 3
@@ -195,8 +195,8 @@ def test_crash_twice_in_window_c_then_resume(service, payments_file, run_db):
     assert all(f"key={token_2}:" in line for line in replay_lines(service))
 
 
-def test_unknown_crash_point_is_rejected(service, payments_file, run_db):
-    result = run_runner(run_db, payments_file, service.url, env=crash_at("bogus"))
+def test_unknown_crash_point_is_rejected(service, event_file, run_db):
+    result = run_runner(run_db, event_file, service.url, env=crash_at("bogus"))
 
     assert result.returncode == 2, result.stdout
     assert "unknown CRASH_AT='bogus'" in result.stdout
@@ -214,8 +214,8 @@ def test_unknown_crash_point_is_rejected(service, payments_file, run_db):
     ],
     ids=["zero", "negative", "not_a_number", "step_without_point"],
 )
-def test_invalid_crash_step_is_rejected(service, payments_file, run_db, env, message):
-    result = run_runner(run_db, payments_file, service.url, env=env)
+def test_invalid_crash_step_is_rejected(service, event_file, run_db, env, message):
+    result = run_runner(run_db, event_file, service.url, env=env)
 
     assert result.returncode == 2, result.stdout
     assert message in result.stdout

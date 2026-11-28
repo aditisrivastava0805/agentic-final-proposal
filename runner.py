@@ -1,8 +1,10 @@
-"""Runner: sends a list of payment requests to the service, one step at a time.
+"""Runner: splits an event into payments, then sends them to the service one step at a time.
 
-One run database file is one run. On the first start the whole payment list is
-copied into it as PENDING steps; from then on the database, not the payments
-file, is the source of truth for what gets sent.
+One run database file is one run. On the first start the split engine turns the
+event file into a payment list, and the whole list is copied into the database
+as PENDING steps; from then on the database, not the event file, is the source
+of truth for what gets sent. On a resume the event is split again and the runner
+refuses to start if the result differs from the stored list.
 
 Each step goes PENDING -> IN_PROGRESS -> COMPLETED:
   1. In one transaction: set IN_PROGRESS and save a fresh random token.
@@ -11,14 +13,14 @@ Each step goes PENDING -> IN_PROGRESS -> COMPLETED:
 A step found IN_PROGRESS on startup is retried with its stored token.
 
 Run with:
-  python runner.py --db RUN_DB --payments FILE --service-url URL [--timeout 5]
+  python runner.py --db RUN_DB --event FILE --service-url URL [--timeout 5]
 
 Exit codes:
-  0 all payments completed
-  2 invalid payments file or arguments
+  0 all payments completed, or the event needs no payments
+  2 invalid event file or arguments
   3 retryable failure (no answer, timeout, 5xx); the step stays IN_PROGRESS
   4 rejected by the service (4xx); the step stays IN_PROGRESS
-  5 payments file differs from the stored run; nothing was sent
+  5 the event's payments differ from the stored run; nothing was sent
   6 service answered 200 but with a different result; the step stays IN_PROGRESS
   7 killed on purpose by the crash injector (see below)
 
@@ -37,6 +39,8 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+
+import split
 
 EXIT_DONE = 0
 EXIT_INVALID = 2
@@ -67,10 +71,6 @@ CREATE TABLE IF NOT EXISTS steps (
     CHECK ((status = 'PENDING') = (token IS NULL))
 );
 """
-
-
-class InvalidPayments(Exception):
-    pass
 
 
 class InvalidArguments(Exception):
@@ -109,33 +109,6 @@ def maybe_crash(crash, point, position):
     # are not lost; this writes text only and touches no database state.
     sys.stdout.flush()
     os._exit(EXIT_CRASH)
-
-
-def load_payments(path):
-    """Read and validate the payments file. Returns a list of (payer, payee, amount_cents)."""
-    try:
-        with open(path) as f:
-            data = json.load(f)
-    except (OSError, ValueError) as error:
-        raise InvalidPayments(f"cannot read {path}: {error}")
-    if not isinstance(data, list) or not data:
-        raise InvalidPayments("payments file must be a non-empty JSON list")
-    payments = []
-    for i, item in enumerate(data, start=1):
-        if not isinstance(item, dict) or set(item) != {"payer", "payee", "amount_cents"}:
-            raise InvalidPayments(
-                f"payment {i}: must have exactly payer, payee, amount_cents"
-            )
-        payer, payee, amount = item["payer"], item["payee"], item["amount_cents"]
-        if not (isinstance(payer, str) and payer and isinstance(payee, str) and payee):
-            raise InvalidPayments(f"payment {i}: payer and payee must be non-empty strings")
-        if payer == payee:
-            raise InvalidPayments(f"payment {i}: payer and payee must differ")
-        # bool is a subclass of int in Python, so exclude it explicitly.
-        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
-            raise InvalidPayments(f"payment {i}: amount_cents must be a positive integer")
-        payments.append((payer, payee, amount))
-    return payments
 
 
 def connect(db_path):
@@ -234,13 +207,17 @@ def run(db_path, payments, service_url, timeout, crash=None):
     try:
         steps = load_steps(conn)
         if not steps:
+            if not payments:
+                # Zero steps is how a new run is recognized, so store nothing.
+                print("nothing to send: everyone is already settled")
+                return EXIT_DONE
             create_run(conn, payments)
             steps = load_steps(conn)
             print(f"new run: {len(steps)} payments")
         else:
             stored = [(payer, payee, amount) for _, payer, payee, amount, _, _ in steps]
             if stored != payments:
-                print("refusing to start: payments file differs from the stored run")
+                print("refusing to start: the event's payments differ from the stored run")
                 return EXIT_CHANGED
             announce(steps)
 
@@ -254,7 +231,7 @@ def run(db_path, payments, service_url, timeout, crash=None):
             # IN_PROGRESS: keep the stored token. Never make a new one for a started step.
             maybe_crash(crash, "after_intent", position)
 
-            # The payload comes from the stored row, never from the payments file.
+            # The payload comes from the stored row, never from the event file.
             payload = {"payer": payer, "payee": payee, "amount_cents": amount}
             http_status, body = send(service_url, token, payload, timeout)
             # Window C: the service may have recorded the effect, we haven't.
@@ -294,7 +271,7 @@ def run(db_path, payments, service_url, timeout, crash=None):
 def main():
     parser = argparse.ArgumentParser(description="Send payment requests, resumably")
     parser.add_argument("--db", required=True, help="run database file (one file = one run)")
-    parser.add_argument("--payments", required=True, help="JSON list of payments")
+    parser.add_argument("--event", required=True, help="event JSON file (shared receipts)")
     parser.add_argument("--service-url", required=True, help="e.g. http://127.0.0.1:8000")
     parser.add_argument("--timeout", type=float, default=5.0, help="HTTP timeout in seconds")
     args = parser.parse_args()
@@ -309,10 +286,11 @@ def main():
         print(f"crash injection armed: CRASH_AT={crash[0]} on payment {crash[1]}")
 
     try:
-        payments = load_payments(args.payments)
-    except InvalidPayments as error:
-        print(f"invalid payments file: {error}")
+        event = split.load_event(args.event)
+    except split.InvalidEvent as error:
+        print(f"invalid event file: {error}")
         return EXIT_INVALID
+    payments = split.split(event)
     return run(args.db, payments, args.service_url, args.timeout, crash)
 
 

@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVICE = ROOT / "service.py"
 RUNNER = ROOT / "runner.py"
 
+# Let tests import split.py from the repo root.
+sys.path.insert(0, str(ROOT))
+
 
 class ServiceProcess:
     """The mock service running as a real subprocess with its own DB file."""
@@ -65,7 +68,7 @@ class ServiceProcess:
         return len(self.rows())
 
 
-def run_runner(db, payments_file, service_url, timeout=None, env=None):
+def run_runner(db, event_file, service_url, timeout=None, env=None):
     """Run the runner as a real subprocess. Returns the CompletedProcess.
 
     `env` adds environment variables, e.g. {"CRASH_AT": "after_effect"}. Crash
@@ -76,7 +79,7 @@ def run_runner(db, payments_file, service_url, timeout=None, env=None):
     args = [
         sys.executable, str(RUNNER),
         "--db", str(db),
-        "--payments", str(payments_file),
+        "--event", str(event_file),
         "--service-url", service_url,
     ]
     if timeout is not None:

@@ -79,8 +79,7 @@ Two processes, each with its own SQLite file:
 | Component | Job |
 |---|---|
 | Split engine | Pure function: event in, payment list out. No database, no HTTP |
-| Payments loader | Parse and validate a hand-written payments file (Milestone 3; replaced by the engine in Milestone 5) |
-| Event loader | Parse and validate the event JSON file (Milestone 5) |
+| Event loader | Parse and validate the event JSON file (`split.load_event`). Replaced the Milestone 3 payments loader |
 | Runner state store (SQLite) | Per-step status, idempotency token, stored payment, saved result |
 | Runner loop (CLI) | Call the engine, then send each payment request in order and record results |
 | Mock HTTP service (own SQLite file) | Record payment requests; dedupe by idempotency token |
@@ -186,14 +185,14 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 11 | Payload source | When a run is created, the computed payment list is stored in the runner DB; the DB is the source of truth for that run. On resume, the runner recomputes from the event file and refuses to start, sending no requests, if the result differs from the stored list | APPROVED |
 | 12 | Step-to-step data | Steps are independent. No step uses another step's output | APPROVED |
 | 13 | Service endpoint | `POST /payment-requests` with body `{"payer", "payee", "amount_cents"}`; response carries `request_id` and echoes payer, payee, amount_cents. Names are non-empty strings; `payer == payee` is rejected with 400 and does not consume the key | APPROVED |
-| 14 | Event format | One or more receipts. Each receipt: exactly one payer, items (price, sharers), tax, and tip as a percentage of the pre-tax subtotal | APPROVED |
-| 15 | Tax and tip allocation | Proportional to each person's item subtotal on that receipt | APPROVED |
-| 16 | Rounding | Largest-remainder method in integer cents; equal remainders broken alphabetically by name | APPROVED |
-| 17 | Settlement | Exact minimum number of payments. Group size capped at 10 people per event; larger events are rejected. Greedy (largest debtor with largest creditor) kept as a baseline for tests | APPROVED |
+| 14 | Event format | `{"receipts": [...]}`, one or more receipts, plus an optional top-level `"description"` string (ignored by the engine). Unknown keys are rejected everywhere. Each receipt has a unique non-empty `id` and exactly one `payer`, and is one of two forms. Itemized: `items` (each `name`, `price_cents`, non-empty `shared_by` with no duplicates), `tax_cents`, `tip_cents`. Even: `total_cents` and a non-empty `split_evenly_among` with no duplicates. Tax and tip are integer cents as printed on the receipt, not percentages. A discount is an item with a negative `price_cents`. The payer need not be a sharer. Zero-cent items are allowed | APPROVED |
+| 15 | Tax and tip allocation | Proportional to each person's post-discount item subtotal on that receipt. A receipt's item subtotal must be positive, and an event where any person's subtotal on a receipt is negative is rejected (their tax and tip share would be negative) | APPROVED |
+| 16 | Rounding | Each person's share is computed exactly (fractions) and summed across the whole event, then rounded once: floor every share, then give the leftover cents one each to the largest remainders, equal remainders broken alphabetically by name. Shares add up to the event total exactly | APPROVED |
+| 17 | Settlement | Exact minimum number of payments. Group size capped at 10 people per event; larger events are rejected. Greedy (largest debtor with largest creditor) kept only as a baseline for tests; `greedy_loses.json` must show it using more payments | APPROVED |
 | 18 | Run creation | The runner takes the event file and calls the engine itself, so the demo is one command | APPROVED |
-| 19 | Payments file format | A top-level JSON list of `{"payer", "payee", "amount_cents"}`, the same shape as the service body. Until Milestone 5, decision 11's "event file" means this file | APPROVED |
-| 20 | More exit codes | 2 invalid payments file or arguments (argparse's code); 5 payments file differs from the stored run, nothing sent; 6 service returned a different result | APPROVED |
-| 21 | Empty payments list | Rejected as invalid (exit 2), because zero stored steps is how the runner recognizes a new run. Revisit in Milestone 5 if the engine can output zero payments | APPROVED |
+| 19 | Payments file format (superseded by 14 and 37 in M5) | A top-level JSON list of `{"payer", "payee", "amount_cents"}`, the same shape as the service body. Until Milestone 5, decision 11's "event file" means this file | APPROVED |
+| 20 | More exit codes | 2 invalid event file or arguments (argparse's code); 5 the event's computed payments differ from the stored run, nothing sent; 6 service returned a different result | APPROVED |
+| 21 | Empty payments list | Superseded by 36: an event that needs zero payments is not an error, but still creates no run | APPROVED |
 | 22 | HTTP timeout | `--timeout` CLI argument, default 5 seconds (decision 10) | APPROVED |
 | 23 | Run DB schema | One `steps` table: position, payer, payee, amount_cents, status, token, response_status, response_body. A CHECK makes the database refuse a non-PENDING step without a token | APPROVED |
 | 24 | Verifying a 200 | Before marking `COMPLETED`, the response must contain `request_id` and echo payer, payee, and amount_cents exactly as stored (compared as JSON, so types count). On a mismatch, print both, leave the step `IN_PROGRESS`, and exit 6 | APPROVED |
@@ -207,6 +206,11 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 32 | `--no-dedup` behaviour | Service flag that skips the `idempotency_keys` lookup and insert entirely; schema unchanged. Side effect: same key with a different body is no longer rejected with 422. Startup prints a `dedup DISABLED` warning | APPROVED |
 | 33 | Armed-crash notice | When `CRASH_AT` is set, the runner prints `crash injection armed: CRASH_AT=<point> on payment <K>` at startup, so a leftover variable is obvious in a manual demo | APPROVED |
 | 34 | `CRASH_ON_STEP` without `CRASH_AT` | Rejected with exit 2 before anything runs, so a half-set crash cannot silently do nothing | APPROVED |
+| 35 | Choosing among minimum settlements | Names are sorted; the subset search runs in that fixed order, and the first maximum partition into zero-sum groups wins. Payments are output sorted by (payer, payee). Same event, same output (decision 11) | APPROVED |
+| 36 | Event needing zero payments | Runner prints `nothing to send: everyone is already settled`, exits 0, and creates no run | APPROVED |
+| 37 | Runner input | `--event FILE` replaces `--payments`; the payments loader is removed | APPROVED |
+| 38 | Negative person subtotal | Rejected as an invalid event (exit 2); see decision 15 | APPROVED |
+| 39 | Receipt `id` | Required, non-empty string, unique within the event; used in error messages | APPROVED |
 
 ## Milestones
 
@@ -229,7 +233,7 @@ must-have.
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
 
-Current milestone: **5 (not started)**. Milestones 1 through 4 are complete. The
+Current milestone: **5 (in progress)**. Milestones 1 through 4 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)
