@@ -232,6 +232,9 @@ must-have.
 6. **Inbox.** Read-only inbox page. (The negative control moved to M4.)
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
+   The scripted demo (`demo.sh`, `DEMO.md`) was built early, before M6, at the
+   owner's request. It lists requests from the service DB; switching it to the
+   inbox and writing the README remain.
 
 Current milestone: **6 (not started)**. Milestones 1 through 5 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
