@@ -160,3 +160,30 @@ including at the top level of the event file. I asked for an optional top-level
 **Bugs:** one, in a test, not the engine. The "11 people" validation case listed P0-P10
 as sharers but left the receipt's payer as Alex, so the event had 12 people and the
 error message didn't match. Fixed by making P0 the payer.
+
+## 2026-11-30: End-to-end demo script, ahead of Milestone 6 (`2df2e5e`)
+
+**Built:** `demo.sh` and `DEMO.md`. From a clean state the script runs the sushi
+dinner fixture through two rounds, pausing before each step. In each round it starts
+the service on a free port with a fresh database, runs the runner with
+`CRASH_AT=after_effect CRASH_ON_STEP=3` (window C on Drew -> Alex $9.22), shows the
+runner's steps table and the service's count, resumes, and lists every request the
+service recorded. Round 1 (dedup on): 3 then 6, with one `REPLAY` line for Drew's
+token. Round 2 (`--no-dedup`): 3 then 7, Drew asked twice under the same key. The
+script checks every exit code and count and stops with `DEMO FAILED` if one is wrong.
+It stops the services and deletes its temp folder on exit, including Ctrl-C.
+
+**My decisions:**
+- Build the demo before the inbox (Milestone 6), as an exception to the milestone
+  order. Requests are listed by reading the service's SQLite file (decision 6) until
+  the inbox exists.
+- Show the runner's steps table after the crash, so the `IN_PROGRESS` step is visible.
+- Delete the work folder by default; `--keep` keeps it and prints the path.
+
+**Notes:** the fixture wraps the event in `input`/`expected`, and the runner rejects
+unknown keys, so the script copies `input` to a temp `event.json`.
+
+**Bugs:** none in the code. An early Ctrl-C check seemed to show the service left
+running, but that test had started the script with `&`, and a non-interactive shell
+starts background jobs with SIGINT ignored, so the trap never fired. Run in the
+foreground, as in a terminal, Ctrl-C exits 130 and cleans up.
