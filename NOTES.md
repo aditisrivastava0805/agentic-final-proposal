@@ -187,3 +187,39 @@ unknown keys, so the script copies `input` to a temp `event.json`.
 running, but that test had started the script with `&`, and a non-interactive shell
 starts background jobs with SIGINT ignored, so the trap never fired. Run in the
 foreground, as in a terminal, Ctrl-C exits 130 and cleans up.
+
+## 2026-12-01: Milestone 6, read-only inbox page (`e79e7e6`)
+
+**Built:** `GET /inbox` on the mock service. One section per payee, sorted by name,
+listing the requests they received: request_id, payer, amount in dollars, and the
+first 8 characters of the idempotency key. A payer -> payee pair that appears more
+than once is marked DUPLICATE (same rule as `demo.sh`). The top line says
+`Dedup: ON` or `Dedup: OFF` and gives the request count. Plain HTML with a 2-second
+`meta refresh`, no JavaScript, no forms or buttons, names HTML-escaped. Only the
+exact path `/inbox` is served; every other GET is 404. `demo.sh` prints the inbox URL
+at the start of each round. 17 new tests in `tests/test_inbox.py`; 121 pass.
+
+**My decisions:**
+- Switch the service to a threaded server (decision 44) rather than a short socket
+  timeout. The runner stays strictly sequential, so the "no concurrency" rule still
+  holds for it; recorded in CLAUDE.md.
+- Every request opens its own SQLite connection, with an explicit 5 s busy timeout.
+- `demo.sh` uses a fixed port, 8765, for both rounds (`--port` / `DEMO_PORT`,
+  free-port fallback), so one browser tab works for the whole demo, plus a reload
+  reminder before round 2 (decision 45).
+- Accepted the recommendations for sections (payees with requests only), order,
+  duplicate rule, and exact path match (decisions 40-43).
+
+**Bugs:**
+- Found in planning, not shipped: the old single-threaded service would block the
+  runner's POST behind a browser's idle connection until the 5 s timeout (exit 3).
+  Confirmed by running the new idle-connection test against the old server: it
+  failed with a timeout. It passes on the threaded server.
+- In a test: the first dedup-status test used both the `service` and
+  `no_dedup_service` fixtures, which share `tmp_path` and so the same DB file. Split
+  into two tests.
+
+**Manual check:** no browser was available to the agent, so a script polled
+`/inbox` every 0.3 s while holding an idle connection open, during a full
+`demo.sh` run. Round 1 ended with 6 rows, no duplicates, Dedup ON; round 2 with 7,
+Drew -> Alex #3 and #4 marked DUPLICATE, Dedup OFF. No runner timeouts.
