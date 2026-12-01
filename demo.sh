@@ -3,8 +3,11 @@
 # resume, and show the service recorded each payment request exactly once.
 # Then repeat against a service with dedup disabled to show the duplicate.
 #
-# Usage: ./demo.sh [--keep]
-#   --keep   keep the work folder (databases, logs) and print its path
+# Usage: ./demo.sh [--keep] [--port N]
+#   --keep     keep the work folder (databases, logs) and print its path
+#   --port N   port for the service (default 8765, or $DEMO_PORT). Both rounds
+#              use it, so one browser tab on the inbox works for the whole demo.
+#              If it is busy, a free port is used instead and printed.
 #
 # See DEMO.md for what each step shows and why.
 
@@ -15,12 +18,20 @@ FIXTURE="$ROOT/tests/fixtures/sushi_dinner.json"
 CRASH_STEP=3
 
 KEEP=0
-for arg in "$@"; do
-    case "$arg" in
+PORT="${DEMO_PORT:-8765}"
+while [ $# -gt 0 ]; do
+    case "$1" in
         --keep) KEEP=1 ;;
-        *) echo "usage: $0 [--keep]" >&2; exit 2 ;;
+        --port)
+            [ $# -ge 2 ] || { echo "usage: $0 [--keep] [--port N]" >&2; exit 2; }
+            PORT="$2"; shift ;;
+        *) echo "usage: $0 [--keep] [--port N]" >&2; exit 2 ;;
     esac
+    shift
 done
+case "$PORT" in
+    ''|*[!0-9]*) echo "port must be a number, got: $PORT" >&2; exit 2 ;;
+esac
 
 if [ -x "$ROOT/.venv/bin/python" ]; then
     PY="$ROOT/.venv/bin/python"
@@ -72,16 +83,26 @@ with open(sys.argv[2], "w") as f:
     json.dump(event, f, indent=2)
 EOF
 
-free_port() {
-    "$PY" -c 'import socket
-s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+# pick_port WANTED: print WANTED if it can be bound now, else a free port.
+pick_port() {
+    "$PY" -c 'import socket, sys
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # same as the service
+try:
+    s.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError:
+    s.close(); s = socket.socket(); s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1]); s.close()' "$1"
 }
 
 # start_service DIR [--no-dedup]
 start_service() {
     local dir="$1"; shift
     local port
-    port="$(free_port)"
+    port="$(pick_port "$PORT")"
+    if [ "$port" != "$PORT" ]; then
+        echo "  port $PORT is busy; using $port instead"
+    fi
     URL="http://127.0.0.1:$port"
     "$PY" "$ROOT/service.py" --db "$dir/service.db" --port "$port" "$@" \
         > "$dir/service.log" 2>&1 < /dev/null &
@@ -167,8 +188,11 @@ round() {
     echo " ROUND: $label"
     echo "=================================================================="
 
-    pause "1. start the service ($label) on a free port with a fresh database"
+    pause "1. start the service ($label) with a fresh database"
     start_service "$dir" "$@"
+    echo
+    echo "  inbox: $URL/inbox"
+    echo "         (open it beside the terminal; it refreshes itself every 2 seconds)"
 
     pause "2. run the runner, crashing on payment $CRASH_STEP after the service applied it"
     CRASH_AT=after_effect CRASH_ON_STEP=$CRASH_STEP run_runner "$dir"
@@ -202,6 +226,9 @@ echo "Work folder: $WORK"
 
 round "dedup-on" 6
 pause "now the same thing against a service with deduplication DISABLED"
+echo "  Round 2 starts a new service with a new, empty database on the same port."
+echo "  If the inbox tab shows an error while the service is down, reload it once"
+echo "  round 2's service is up; it should then say Dedup: OFF."
 round "no-dedup" 7 --no-dedup
 
 echo

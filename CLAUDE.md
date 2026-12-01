@@ -60,7 +60,10 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
 ## Out of scope: do not implement
 
 - Custom binary WAL or any hand-rolled log format
-- Concurrency, parallel steps, multithreaded scheduling, DAG scheduling
+- Concurrency, parallel steps, multithreaded scheduling, DAG scheduling. This rule is
+  about the runner, which stays strictly sequential: one step at a time, in order. The
+  mock service is multi-threaded (decision 44) only so an idle browser connection to
+  the inbox cannot block a POST; that does not make the runner concurrent
 - CRC or checksum-based corruption recovery
 - Rust or any non-Python implementation
 - Multiple runners sharing one database
@@ -82,7 +85,7 @@ Two processes, each with its own SQLite file:
 | Event loader | Parse and validate the event JSON file (`split.load_event`). Replaced the Milestone 3 payments loader |
 | Runner state store (SQLite) | Per-step status, idempotency token, stored payment, saved result |
 | Runner loop (CLI) | Call the engine, then send each payment request in order and record results |
-| Mock HTTP service (own SQLite file) | Record payment requests; dedupe by idempotency token |
+| Mock HTTP service (own SQLite file) | Record payment requests; dedupe by idempotency token. Threaded (decision 44) |
 | Inbox page (served by the service) | Read-only page listing each person's received requests |
 | Crash injector | Kill the runner at a named point |
 | Tests | Run the runner as a subprocess, crash it, resume it, count effects |
@@ -211,6 +214,12 @@ settled; confirm them in the plan for the first milestone that depends on them.
 | 37 | Runner input | `--event FILE` replaces `--payments`; the payments loader is removed | APPROVED |
 | 38 | Negative person subtotal | Rejected as an invalid event (exit 2); see decision 15 | APPROVED |
 | 39 | Receipt `id` | Required, non-empty string, unique within the event; used in error messages | APPROVED |
+| 40 | Inbox sections | `GET /inbox` shows one section per payee with at least one request. The service never sees the event, so people who received nothing are not listed. Each row: request_id, payer, amount in dollars, first 8 characters of the idempotency key. Top line: `Dedup: ON` or `Dedup: OFF` and the request count. Plain HTML, `meta refresh` every 2 seconds, no JavaScript, no forms or buttons; names are HTML-escaped | APPROVED |
+| 41 | Inbox order | Sections sorted by payee name; rows by request_id | APPROVED |
+| 42 | Inbox duplicate mark | A payer->payee pair that appears more than once is marked `DUPLICATE` on every such row, the same rule as `demo.sh`. Sound for one run, because the minimum settlement never repeats a pair | APPROVED |
+| 43 | Inbox path | Exact match on `/inbox`. Any other GET path, including `/inbox/` and `/inbox?x=1`, is 404 | APPROVED |
+| 44 | Threaded service | `ThreadingHTTPServer` with daemon threads, so a browser's idle connection cannot make the runner's POST wait (single-threaded, it waited until the 5 s timeout). Every request opens and closes its own SQLite connection; none is shared across threads. Connections use a 5 s busy timeout. Dedup stays correct because the write path uses `BEGIN IMMEDIATE` (one writer at a time); a test sends 8 same-key POSTs at once and gets 1 row | APPROVED |
+| 45 | Demo port | `demo.sh` uses port 8765 for both rounds (override with `--port N` or `DEMO_PORT`), falling back to a free port if busy, so one browser tab works for the whole demo. It prints the inbox URL at the start of each round and a reload reminder before round 2 | APPROVED |
 
 ## Milestones
 
@@ -233,10 +242,10 @@ must-have.
 7. **End-to-end demo.** Event file -> split -> run -> crash -> resume -> inbox shows
    one request per payment. Short scripted demo and README.
    The scripted demo (`demo.sh`, `DEMO.md`) was built early, before M6, at the
-   owner's request. It lists requests from the service DB; switching it to the
-   inbox and writing the README remain.
+   owner's request. Since M6 it prints the inbox URL each round and still lists
+   requests from the service DB in the terminal. The README remains.
 
-Current milestone: **6 (not started)**. Milestones 1 through 5 are complete. The
+Current milestone: **7 (not started)**. Milestones 1 through 6 are complete. The
 pre-pivot state is tagged `pivot-bill-split`.
 
 ## Known limitations (document, do not fix)
@@ -248,3 +257,5 @@ pre-pivot state is tagged `pivot-bill-split`.
 - Only works against services that honor idempotency tokens.
 - Names are identities. Two different people with the same name are one person.
 - At most 10 people per event, because exact-minimum settlement is exponential.
+- The inbox's duplicate mark compares payer->payee pairs. If one service database
+  were reused for two runs of an event, legitimate repeats would be marked too.

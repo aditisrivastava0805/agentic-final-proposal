@@ -4,6 +4,9 @@ One endpoint: POST /payment-requests with an Idempotency-Key header and a JSON
 body {"payer": <name>, "payee": <name>, "amount_cents": <positive integer>}.
 The payer is the person who owes; the payee is the person being paid back.
 
+GET /inbox is a read-only HTML page: one section per payee listing the
+payment requests they received. It refreshes itself every 2 seconds.
+
 Run with: python service.py --db PATH --port N [--no-dedup]
 
 --no-dedup is the negative control: it skips the idempotency_keys table
@@ -12,9 +15,11 @@ request. Tests use it to prove the crash-recovery test can fail.
 """
 
 import argparse
+import html
 import json
 import sqlite3
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS payment_requests (
@@ -33,10 +38,20 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 """
 
 
+# How long a connection waits for another thread's write lock before giving
+# up with "database is locked". Writes here take milliseconds.
+BUSY_TIMEOUT_SECONDS = 5
+
+
 def connect(db_path):
-    # isolation_level=None: we write BEGIN/COMMIT ourselves, so the
-    # transaction boundaries are visible in the code.
-    return sqlite3.connect(db_path, isolation_level=None)
+    """Open a new connection. Every request opens its own and closes it.
+
+    The server is threaded (one thread per connection), and a sqlite3
+    connection must not be shared across threads, so nothing is reused.
+    isolation_level=None: we write BEGIN/COMMIT ourselves, so the
+    transaction boundaries are visible in the code.
+    """
+    return sqlite3.connect(db_path, isolation_level=None, timeout=BUSY_TIMEOUT_SECONDS)
 
 
 def init_db(db_path):
@@ -115,6 +130,82 @@ def valid_body(body):
     return isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
 
 
+INBOX_STYLE = """
+body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #222; }
+.status { font-size: 1.1rem; margin-bottom: 1rem; }
+.on { color: #176b2c; font-weight: bold; }
+.off { color: #b00020; font-weight: bold; }
+section { margin-bottom: 1.5rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: 0.3rem 0.7rem; text-align: left; }
+td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+code { font-size: 0.95em; }
+tr.duplicate { background: #fde2e2; }
+td.dup { color: #b00020; font-weight: bold; }
+"""
+
+
+def render_inbox(db_path, dedup):
+    """The inbox page as HTML text. Reads payment_requests only; changes nothing."""
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, idempotency_key, payer, payee, amount_cents"
+            " FROM payment_requests ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    # Same rule as demo.sh: a payer->payee pair seen more than once is a
+    # duplicate. One run's minimum settlement never repeats a pair.
+    pair_counts = Counter((payer, payee) for _, _, payer, payee, _ in rows)
+    by_payee = {}
+    for row in rows:
+        by_payee.setdefault(row[3], []).append(row)
+
+    esc = html.escape
+    if dedup:
+        status = '<span class="on">Dedup: ON</span>'
+    else:
+        status = '<span class="off">Dedup: OFF (--no-dedup)</span>'
+    noun = "request" if len(rows) == 1 else "requests"
+    parts = [
+        "<!doctype html>",
+        '<html lang="en"><head>',
+        '<meta charset="utf-8">',
+        '<meta http-equiv="refresh" content="2">',
+        "<title>Inbox</title>",
+        f"<style>{INBOX_STYLE}</style>",
+        "</head><body>",
+        "<h1>Inbox</h1>",
+        f'<p class="status">{status} &middot; {len(rows)} payment {noun}</p>',
+    ]
+    if not rows:
+        parts.append("<p>No payment requests yet.</p>")
+    for payee in sorted(by_payee):
+        received = by_payee[payee]
+        noun = "request" if len(received) == 1 else "requests"
+        parts.append(f'<section class="payee" data-payee="{esc(payee)}">')
+        parts.append(f"<h2>{esc(payee)} received {len(received)} {noun}</h2>")
+        parts.append(
+            "<table><tr><th>request_id</th><th>from</th><th>amount</th>"
+            "<th>key</th><th></th></tr>"
+        )
+        for request_id, key, payer, _, amount_cents in received:
+            dup = pair_counts[(payer, payee)] > 1
+            row_class = "request duplicate" if dup else "request"
+            mark = "DUPLICATE" if dup else ""
+            amount = f"${amount_cents // 100}.{amount_cents % 100:02d}"
+            parts.append(
+                f'<tr class="{row_class}"><td>{request_id}</td><td>{esc(payer)}</td>'
+                f'<td class="amount">{amount}</td><td><code>{esc(key[:8])}</code></td>'
+                f'<td class="dup">{mark}</td></tr>'
+            )
+        parts.append("</table></section>")
+    parts.append("</body></html>")
+    return "\n".join(parts)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/payment-requests":
@@ -150,15 +241,23 @@ class Handler(BaseHTTPRequestHandler):
         # that could still be lost.
         self.reply(status, response_body)
 
+    def do_GET(self):
+        # Exact match: "/inbox/" or "/inbox?x=1" are 404 like any other path.
+        if self.path != "/inbox":
+            return self.not_found()
+        page = render_inbox(self.server.db_path, self.server.dedup)
+        self.reply(200, page, content_type="text/html; charset=utf-8")
+
     def not_found(self):
         self.reply(404, json.dumps({"error": "not found"}))
 
-    do_GET = do_PUT = do_PATCH = do_DELETE = not_found
+    do_PUT = do_PATCH = do_DELETE = not_found
 
-    def reply(self, status, body):
+    def reply(self, status, body, content_type="application/json"):
         data = body.encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -176,7 +275,12 @@ def main():
     args = parser.parse_args()
 
     init_db(args.db)
-    server = HTTPServer(("127.0.0.1", args.port), Handler)
+    # Threaded: one thread per connection, so a browser holding an idle
+    # connection to the inbox cannot make the runner's POST wait. Safe for
+    # idempotency because create_payment_request() uses BEGIN IMMEDIATE, so
+    # SQLite lets one writer at a time check and insert a key.
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server.daemon_threads = True
     server.db_path = args.db
     server.dedup = not args.no_dedup
     print(f"service listening on 127.0.0.1:{args.port} db={args.db}", flush=True)

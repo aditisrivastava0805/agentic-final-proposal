@@ -3,6 +3,7 @@
 ```
 ./demo.sh          # pauses before each step; press Enter to continue
 ./demo.sh --keep   # same, but keeps the databases and logs and prints where
+./demo.sh --port 9000   # use another port (or DEMO_PORT=9000 ./demo.sh)
 ```
 
 The demo uses `tests/fixtures/sushi_dinner.json`: one sushi bill for 7 people, paid by
@@ -18,9 +19,27 @@ The script runs the same five steps twice: first against the normal service, the
 against one with deduplication switched off. It checks every exit code and count
 along the way and stops with `DEMO FAILED` if one is wrong.
 
+## Watching the inbox
+
+At the start of each round the script prints the inbox address, by default
+`http://127.0.0.1:8765/inbox`. Open it in a browser beside the terminal. The page
+reloads itself every 2 seconds, so you see each payment request appear as the
+runner sends it. It is read-only and has one section per person (payee): who asked
+them for money, how much, the `request_id`, and the first 8 characters of the
+idempotency key. The top line says whether this service has deduplication on or off.
+
+Both rounds use the same port, so one tab works for the whole demo. Between rounds
+the service is down for a moment and the tab may show an error. Reload it once round
+2's service is up. If 8765 is busy, the script picks a free port and prints the new
+address.
+
+In this fixture everyone pays Alex, so the page has one section, **Alex**. At the end
+of round 1 it lists 6 requests and no duplicates. At the end of round 2 it lists 7,
+and the two Drew rows are marked **DUPLICATE**, the same as the terminal listing.
+
 ## Round 1: deduplication on
 
-**1. Start the service.** It gets a free port and a new, empty SQLite file. This
+**1. Start the service.** It gets a new, empty SQLite file. This
 service stands in for something like Venmo: it records "Drew owes Alex $9.22".
 
 **2. Run the runner with `CRASH_AT=after_effect CRASH_ON_STEP=3`.** Payments 1 and 2
