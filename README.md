@@ -15,7 +15,7 @@ deduplicates by that key.
 ## Setup
 
 ```
-git clone <URL> && cd <name>
+git clone https://github.com/aditisrivastava0805/agentic-final-proposal.git && cd agentic-final-proposal
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
