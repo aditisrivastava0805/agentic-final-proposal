@@ -27,8 +27,8 @@ key) and the saved response.
 
 ## 2026-11-23: Pivot to the group bill splitter (tag `pivot-bill-split`, plan `7a18b5d`)
 
-**Why:** the professor said the original scope (a generic crash-resilient task runner)
-was too simple.
+**Why:** professor feedback on the original scope (a generic crash-resilient task
+runner) asked for a more creative, real-world use case.
 
 **What changed:** docs only. The tag marks the last pre-pivot commit. CLAUDE.md now
 describes a bill splitter on top of the payment requester: new terms (payer owes, payee
