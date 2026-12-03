@@ -366,7 +366,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W3 (Approve, settle up, live status, resume, submission safety): W3a (backend and tests) built, awaiting review; W3b (frontend) not started**. W1 and W2 are done.
+Current milestone: **W4 (Polish and handoff): not started**. W1, W2 and W3 are done.
 
 ## Known limitations (document, do not fix)
 

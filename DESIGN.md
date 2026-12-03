@@ -34,6 +34,7 @@ Rules:
 ## Type
 
 - Font: Plus Jakarta Sans, bundled with the app via the `@fontsource/plus-jakarta-sans` package (no CDN), falling back to the system font.
+- Monospace (`--font-mono`): system fonts only, nothing bundled: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`. Only for machine output, such as the demo's runner log on the settle-up status page, at the small size.
 - Scale: display 28px bold (page titles, the big balance on a card), heading 20px bold, body 16px, small 14px medium.
 - Money uses tabular numerals (`.money` class) so amounts line up, and always shows two decimals and a $ sign.
 - Sentence case everywhere ("Add an outing", not "Add An Outing").

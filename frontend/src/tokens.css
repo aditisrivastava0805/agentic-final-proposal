@@ -39,6 +39,7 @@
 
   /* Type */
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;  /* system fonts only */
   --text-display: 700 1.75rem/1.2 var(--font-sans);  /* page titles, big totals */
   --text-heading: 700 1.25rem/1.3 var(--font-sans);  /* section headings */
   --text-body: 400 1rem/1.5 var(--font-sans);

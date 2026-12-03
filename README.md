@@ -48,13 +48,21 @@ walkthrough.
 ## Web app (phase 2, in progress)
 
 ```
-.venv/bin/python app.py            # http://127.0.0.1:8000, data in data/app.db
-.venv/bin/python app.py --reset    # delete and reseed the demo data first
+.venv/bin/python app.py            # http://127.0.0.1:8000, data in data/
+.venv/bin/python app.py --reset    # delete the app data, the inbox and all runs; reseed
+.venv/bin/python app.py --demo     # also offer "crash on payment K" when settling up
 ```
+
+One command runs everything: the app starts the mock payment service (`service.py`)
+as a subprocess on port 8001 (`--service-port` to change it; a free port if it's
+taken) and stops it on exit. The startup lines print the inbox address; the service's
+`REPLAY` lines go to `data/service.log`. Settle up sends each payment request through
+`runner.py`, one run database per settle-up in `data/runs/`.
 
 Flask serves the built frontend from `frontend/dist`, which is committed, so running
 the app needs no Node. To open it from a phone on the same network, add
-`--host 0.0.0.0` and visit `http://<your computer's LAN IP>:8000`.
+`--host 0.0.0.0` and visit `http://<your computer's LAN IP>:8000`. The inbox link
+points at `127.0.0.1`, so it opens only on the computer running the app.
 
 Working on the frontend needs Node 24 and npm:
 
@@ -62,7 +70,7 @@ Working on the frontend needs Node 24 and npm:
 cd frontend
 npm install
 npm run dev     # http://localhost:5173, reloads on save; /api goes to Flask on 8000
-npm test        # vitest: dollar parsing, formatting, request bodies, client keys
+npm test        # vitest: dollar parsing, formatting, request bodies, client keys, status labels
 npm run build   # rewrite frontend/dist; commit it with the source change
 ```
 

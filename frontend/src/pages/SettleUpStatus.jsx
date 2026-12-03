@@ -1,0 +1,149 @@
+// A settle-up's live status (decision 54): each payment request, read from the
+// runner's own database, polled once a second while it sends. Resume restarts
+// the runner on the same run database: the interrupted request is retried with
+// its stored token, so nobody is asked twice.
+
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api, useApi } from "../api.js";
+import Avatar from "../components/Avatar.jsx";
+import Button from "../components/Button.jsx";
+import Card from "../components/Card.jsx";
+import Money from "../components/Money.jsx";
+import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
+import { useViewer } from "../components/Viewer.jsx";
+import { headline, paymentBadge, shouldPoll } from "../settleup.js";
+import { paymentWords } from "../viewer.js";
+
+const POLL_MS = 1000;
+
+export default function SettleUpStatus() {
+  const { id } = useParams();
+  const { viewerId } = useViewer();
+  const status = useApi(`/settle-ups/${encodeURIComponent(id)}`);
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState(null);
+  const view = status.data;
+
+  // Poll while sending. A new timer is set after each answer, so slow answers
+  // never pile up.
+  const { reload } = status;
+  useEffect(() => {
+    if (!shouldPoll(view)) return undefined;
+    const timer = setTimeout(reload, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [view, reload]);
+
+  const back = view
+    ? <Link className="back-link" to={`/groups/${view.group.id}`}>← {view.group.name}</Link>
+    : <Link className="back-link" to="/">← Your groups</Link>;
+
+  if (!view && status.error) {
+    return (
+      <div className="stack">
+        {back}
+        {status.error === "No such settle-up" ? (
+          <Card><EmptyState emoji="🧭" text="We couldn't find that settle-up." /></Card>
+        ) : (
+          <ErrorMessage message={status.error} onRetry={reload} />
+        )}
+      </div>
+    );
+  }
+  if (!view) return <div className="stack">{back}<Loading label="Checking on the requests…" /></div>;
+
+  const resume = async () => {
+    setResuming(true);
+    setResumeError(null);
+    try {
+      await api(`/settle-ups/${view.id}/resume`, { method: "POST" });
+    } catch (error) {
+      setResumeError(error.message);
+    }
+    setResuming(false);
+    reload();
+  };
+  const delivered = view.payments.filter((p) => p.status === "delivered").length;
+
+  return (
+    <div className="stack">
+      {back}
+      <header className="stack-tight">
+        <p className="muted small">{view.group.name} · settle-up</p>
+        <h1 className="display">{headline(view)}</h1>
+        {view.payment_count > 0 && (
+          <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
+        )}
+      </header>
+
+      {status.error && <ErrorMessage message={status.error} onRetry={reload} />}
+
+      {view.state === "interrupted" && (
+        <Card className="stack-tight">
+          <p>{view.message}</p>
+          {resumeError && <ErrorMessage message={resumeError} />}
+          <Button onClick={resume} disabled={resuming}>{resuming ? "Resuming…" : "Resume"}</Button>
+        </Card>
+      )}
+
+      {view.payments.length > 0 && (
+        <Card>
+          <ul className="lines">
+            {view.payments.map((p) => {
+              const badge = paymentBadge(p.status);
+              return (
+                <li key={p.position} className="line payment-line">
+                  <Avatar name={p.payer.name} />
+                  <span className="line-name balance-who">
+                    <span>{paymentWords(p, viewerId)}</span>
+                    {p.request_id !== null && view.inbox_url && (
+                      <a className="small" href={view.inbox_url} target="_blank" rel="noreferrer">
+                        Request #{p.request_id} in the inbox ↗
+                      </a>
+                    )}
+                  </span>
+                  <Money cents={p.amount_cents} />
+                  <span className={`badge badge-${badge.tone}`}>
+                    {badge.tone === "sending" && <span className="pulse-dot" aria-hidden="true" />}
+                    {badge.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {view.inbox_url && view.payment_count > 0 && (
+        <a className="btn btn-secondary" href={view.inbox_url} target="_blank" rel="noreferrer">
+          Open the inbox ↗
+        </a>
+      )}
+
+      <Card>
+        <h2 className="heading">Outings in this settle-up</h2>
+        <ul className="lines">
+          {view.outings.map((o) => (
+            <li key={o.id}>
+              <Link className="line line-link" to={`/outings/${o.id}`}>
+                <span className="line-name">
+                  {o.title}{o.date && <span className="muted small"> · {o.date}</span>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {view.log && (
+        <Card className="next-step">
+          <h2 className="heading">Demo: what the sender printed</h2>
+          {view.crash_on_step && (
+            <p className="muted small">Armed to crash on payment {view.crash_on_step} on its first run.</p>
+          )}
+          <pre className="run-log">{view.log.length ? view.log.join("\n") : "(nothing yet)"}</pre>
+        </Card>
+      )}
+    </div>
+  );
+}

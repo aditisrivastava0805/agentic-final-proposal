@@ -49,8 +49,12 @@ function YourGroups({ viewer }) {
             <h2 className="heading">{g.name}</h2>
             <AvatarStack people={g.members} />
           </div>
-          {g.unsettled_outing_count === 0 ? (
+          {g.outing_count === 0 ? (
             <p className="muted">No outings yet.</p>
+          ) : g.unfinished_settle_up_id !== null && g.unsettled_outing_count === 0 ? (
+            <p className="muted">Sending requests for the last settle-up…</p>
+          ) : g.unsettled_outing_count === 0 ? (
+            <p className="display muted">All square</p>
           ) : (
             <div className="row-between">
               <BigBalance cents={g.balance_cents} />

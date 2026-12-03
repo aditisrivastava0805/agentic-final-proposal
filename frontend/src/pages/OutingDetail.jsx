@@ -60,7 +60,7 @@ export default function OutingDetail() {
         </div>
       </header>
 
-      <NextStep groupId={o.group.id} />
+      <NextStep outing={o} />
 
       <h2 className="heading section-title">{many ? "Receipts" : "Receipt"}</h2>
       {o.receipts.map((r, i) => <ReceiptSummary key={i} receipt={r} />)}
@@ -73,9 +73,25 @@ export default function OutingDetail() {
   );
 }
 
-/** Decision 73: the flow doesn't dead-end at Save. The group hub shows the
- *  netted balances; sending (Settle up) arrives in W3. */
-function NextStep({ groupId }) {
+/** What happens next for this outing (decisions 73, 81): settle it up with
+ *  the group, or see the settle-up it's part of. Locked once approved. */
+function NextStep({ outing }) {
+  if (outing.settle_up) {
+    const settled = outing.status === "settled";
+    return (
+      <Card className="next-step">
+        <h2 className="heading">{settled ? "Settled up ✓" : "Being settled up"}</h2>
+        <p className="muted">
+          {settled
+            ? "Everyone has been asked for their share. This outing is locked."
+            : "This outing is part of a settle-up that's still sending. It's locked now."}
+        </p>
+        <Link className="btn btn-secondary" to={`/settle-ups/${outing.settle_up.id}`}>
+          See the settle-up
+        </Link>
+      </Card>
+    );
+  }
   return (
     <Card className="next-step">
       <h2 className="heading">Next: settle up with the group</h2>
@@ -83,7 +99,7 @@ function NextStep({ groupId }) {
         Settling up nets this outing with the group's other outings, so everyone sends the
         fewest payments.
       </p>
-      <Link className="btn btn-secondary" to={`/groups/${groupId}`}>See group balances</Link>
+      <Link className="btn btn-secondary" to={`/groups/${outing.group.id}`}>See group balances</Link>
     </Card>
   );
 }

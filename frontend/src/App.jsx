@@ -6,6 +6,8 @@ import GroupHub from "./pages/GroupHub.jsx";
 import Home from "./pages/Home.jsx";
 import NewOuting from "./pages/NewOuting.jsx";
 import OutingDetail from "./pages/OutingDetail.jsx";
+import SettleUp from "./pages/SettleUp.jsx";
+import SettleUpStatus from "./pages/SettleUpStatus.jsx";
 
 export default function App() {
   return (
@@ -20,6 +22,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/groups/:id" element={<GroupHub />} />
+          <Route path="/groups/:id/settle-up" element={<SettleUp />} />
+          <Route path="/settle-ups/:id" element={<SettleUpStatus />} />
           <Route path="/outings/new" element={<NewOuting />} />
           <Route path="/outings/:id" element={<OutingDetail />} />
           <Route path="*" element={<NotFound />} />

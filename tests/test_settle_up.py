@@ -120,6 +120,7 @@ def test_after_settling_the_group_is_all_square(app_and_client):
     assert view["unfinished_settle_up"] is None
     assert [s["state"] for s in view["settle_ups"]] == ["completed"]
     assert home(client, "Alex")["Sushi crew"]["balance_cents"] == 0
+    assert home(client, "Alex")["Sushi crew"]["unfinished_settle_up_id"] is None
     assert {o["status"] for o in client.get(f"/api/groups/{gid}").get_json()["outings"]} \
         == {"settled"}
 
@@ -246,6 +247,7 @@ def test_new_settle_up_refused_while_one_is_unfinished(demo_app):
     gid = post_group_fixture(client)
     sid = approve(client, gid, crash_on_step=1).get_json()["id"]
     finish(flask_app, client, sid)   # interrupted
+    assert home(client, "Alex")["Sushi crew"]["unfinished_settle_up_id"] == sid
 
     post_group_fixture(client, [GROUP_FIXTURE["outings"][1]])  # a new open outing
     response = approve(client, gid, key="key-2")

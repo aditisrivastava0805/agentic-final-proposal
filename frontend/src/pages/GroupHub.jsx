@@ -1,5 +1,6 @@
-// Group hub: running balances across the group's unsettled outings, the fewest
-// payments that would settle them (decisions 49, 50), and the outings list.
+// Group hub: running balances across the group's open outings, the fewest
+// payments that would settle them (decisions 49, 50), any settle-up still on
+// its way, and the outings list.
 // Every amount comes from the API; this page only formats and orders them.
 
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -11,6 +12,7 @@ import Card from "../components/Card.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
+import { outingStatusBadge } from "../settleup.js";
 import { paymentWords } from "../viewer.js";
 
 export default function GroupHub() {
@@ -60,10 +62,19 @@ export default function GroupHub() {
         <Button onClick={add}>Add an outing</Button>
       </header>
 
-      {b.unsettled_outing_count === 0 ? (
+      {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} />}
+
+      {g.outings.length === 0 ? (
         <Card>
           <EmptyState emoji="🍣" text="No outings yet. Add your first one!" />
         </Card>
+      ) : b.unsettled_outing_count === 0 ? (
+        // "All square" only once nothing is still being sent (decision 81).
+        !b.unfinished_settle_up && (
+          <Card>
+            <EmptyState emoji="🎉" text="All square! Every outing is settled up." />
+          </Card>
+        )
       ) : (
         <>
           {me && (
@@ -75,7 +86,8 @@ export default function GroupHub() {
               </p>
             </Card>
           )}
-          <SettlePreview balances={b} viewerId={viewerId} />
+          <SettlePreview balances={b} viewerId={viewerId}
+            onSettle={b.unfinished_settle_up ? null : () => navigate(`/groups/${g.id}/settle-up`)} />
           <h2 className="heading section-title">Everyone's balance</h2>
           <Card>
             <ul className="lines">
@@ -103,36 +115,92 @@ export default function GroupHub() {
           <h2 className="heading section-title">Outings</h2>
           <Card>
             <ul className="lines">
-              {g.outings.map((o) => (
-                <li key={o.id}>
-                  <Link className="line line-link" to={`/outings/${o.id}`}>
-                    <span className="line-name">
-                      {o.title}
-                      {o.date && <span className="muted small"> · {o.date}</span>}
-                    </span>
-                    <Money cents={o.total_cents} />
-                  </Link>
-                </li>
-              ))}
+              {g.outings.map((o) => {
+                const badge = outingStatusBadge(o.status);
+                return (
+                  <li key={o.id}>
+                    <Link className="line line-link" to={`/outings/${o.id}`}>
+                      <span className="line-name">
+                        {o.title}
+                        {o.date && <span className="muted small"> · {o.date}</span>}
+                      </span>
+                      {badge && <span className={`badge badge-${badge.tone}`}>{badge.label}</span>}
+                      <Money cents={o.total_cents} />
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </Card>
         </>
       )}
+
+      <PastSettleUps settleUps={b.settle_ups.filter((s) => s.state === "completed")} />
     </div>
   );
 }
 
-function SettlePreview({ balances: b, viewerId }) {
+/** A settle-up that hasn't finished: still sending, or stopped and waiting for Resume. */
+function SettlingCard({ settleUp }) {
+  const sending = settleUp.state === "sending";
+  return (
+    <Card className="stack-tight">
+      <div className="row-between">
+        <h2 className="heading">{sending ? "Sending requests…" : "Sending stopped"}</h2>
+        <span className={`badge badge-${sending ? "sending" : "failed"}`}>
+          {sending && <span className="pulse-dot" aria-hidden="true" />}
+          {sending ? "Sending" : "Needs Resume"}
+        </span>
+      </div>
+      <p className="muted">
+        {sending
+          ? `Asking everyone for their share: ${settleUp.payment_count} ${settleUp.payment_count === 1 ? "request" : "requests"}.`
+          : "Some requests haven't been confirmed yet. Resume finishes sending, and nobody is asked twice."}
+      </p>
+      {/* Secondary: "Add an outing" is this page's one primary button (DESIGN.md). */}
+      <Link className="btn btn-secondary" to={`/settle-ups/${settleUp.id}`}>
+        {sending ? "Watch it send" : "Resume"}
+      </Link>
+    </Card>
+  );
+}
+
+function PastSettleUps({ settleUps }) {
+  if (settleUps.length === 0) return null;
+  return (
+    <>
+      <h2 className="heading section-title">Past settle-ups</h2>
+      <Card>
+        <ul className="lines">
+          {settleUps.map((s) => (
+            <li key={s.id}>
+              <Link className="line line-link" to={`/settle-ups/${s.id}`}>
+                <span className="line-name">
+                  Settled up
+                  <span className="muted small">
+                    {" · "}{new Date(s.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </span>
+                </span>
+                <span className="muted small">
+                  {s.payment_count} {s.payment_count === 1 ? "request" : "requests"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  );
+}
+
+function SettlePreview({ balances: b, viewerId, onSettle }) {
   const count = b.payments.length;
   const separately = b.payments_if_settled_separately_count;
   return (
     <Card className="next-step">
-      <div className="row-between">
-        <h2 className="heading">If you settled up now</h2>
-        <span className="badge badge-soon">Coming soon</span>
-      </div>
+      <h2 className="heading">If you settled up now</h2>
       {count === 0 ? (
-        <p>Everyone's all square 🎉 Nothing to send.</p>
+        <p>These outings even out 🎉 Settling up just marks them settled.</p>
       ) : (
         <>
           <p className="muted">
@@ -154,7 +222,10 @@ function SettlePreview({ balances: b, viewerId }) {
           </p>
         </>
       )}
-      <Button variant="secondary" disabled>Settle up</Button>
+      <Button variant="secondary" onClick={onSettle ?? undefined} disabled={!onSettle}>Settle up</Button>
+      {!onSettle && (
+        <p className="muted small">You can settle these once the settle-up above has finished.</p>
+      )}
     </Card>
   );
 }

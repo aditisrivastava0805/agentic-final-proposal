@@ -196,10 +196,12 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         for g in store.groups_for_person(conn, person_id):
             view = group_balances(conn, g["id"])
             mine = next(p for p in view["people"] if p["id"] == person_id)
+            unfinished = store.unfinished_settle_up(conn, g["id"])
             result.append({"id": g["id"], "name": g["name"],
                            "members": store.group_members(conn, g["id"]),
                            "outing_count": g["outing_count"],
                            "unsettled_outing_count": view["unsettled_outing_count"],
+                           "unfinished_settle_up_id": unfinished and unfinished["id"],
                            "balance_cents": mine["balance_cents"]})
         return jsonify(result)
 

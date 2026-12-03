@@ -213,6 +213,17 @@ button, input { font: inherit; color: inherit; }
 .badge-owe { background: var(--color-owe-soft); color: var(--color-owe); }
 .badge-settled { background: var(--color-bg); color: var(--color-text-muted); border: 1px solid var(--color-border); }
 .badge-soon { background: var(--color-accent-soft); color: var(--color-on-accent); }
+/* Payment request status (DESIGN.md "Status badge") */
+.badge-pending, .badge-sending { background: var(--color-pending-soft); color: var(--color-pending); }
+.badge-delivered { background: var(--color-owed-soft); color: var(--color-owed); }
+.badge-failed { background: var(--color-error-soft); color: var(--color-error); }
+.pulse-dot {
+  width: 8px; height: 8px; margin-right: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  animation: pulse 1s var(--ease) infinite alternate;
+}
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.3; } }
 
 /* --- receipt lines and checks ---------------------------------------------- */
 
@@ -335,6 +346,7 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
   .toast { animation: none; }
+  .pulse-dot { animation: none; }
 }
 
 /* Everyone / Clear under each item in step 4 */
@@ -368,4 +380,20 @@ button, input { font: inherit; color: inherit; }
 
 @media (max-width: 479px) {
   .viewer-label { display: none; }
+}
+
+/* --- W3: settle-up -------------------------------------------------------- */
+
+/* On a phone, the badge drops under the name instead of squeezing it. */
+.payment-line { flex-wrap: wrap; }
+.payment-line .line-name { flex-basis: 40%; }
+.run-log {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: 400 0.875rem/1.5 var(--font-mono);  /* small size, monospace */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
