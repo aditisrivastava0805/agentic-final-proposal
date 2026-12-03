@@ -159,10 +159,10 @@ conn = sqlite3.connect(sys.argv[1])
 rows = conn.execute(
     "SELECT id, payer, payee, amount_cents, idempotency_key FROM payment_requests ORDER BY id"
 ).fetchall()
-pairs = Counter((payer, payee) for _, payer, payee, _, _ in rows)
+keys = Counter(key for _, _, _, _, key in rows)  # same rule as the inbox page
 print("  requests recorded by the service:")
 for rid, payer, payee, cents, key in rows:
-    mark = "   <-- DUPLICATE" if pairs[(payer, payee)] > 1 else ""
+    mark = "   <-- DUPLICATE" if keys[key] > 1 else ""
     print(f"    #{rid}  {payer:>6} -> {payee:<5} ${cents / 100:>6.2f}  key={key}{mark}")
 EOF
 }

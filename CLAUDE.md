@@ -275,7 +275,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 39 | Receipt `id` | Required, unique within the event | APPROVED |
 | 40 | Inbox sections | One section per payee with at least one request; plain HTML, 2 s refresh, read-only, names escaped | APPROVED |
 | 41 | Inbox order | Sections by payee name; rows by request_id | APPROVED |
-| 42 | Inbox duplicate mark | A payer->payee pair appearing more than once is marked `DUPLICATE` | APPROVED |
+| 42 | Inbox duplicate mark | A request whose idempotency key appears more than once in `payment_requests` is marked `DUPLICATE` (only possible with `--no-dedup`). Display only; `demo.sh`'s listing uses the same rule. Was the payer->payee pair, which falsely marked a later settle-up asking the same person again | APPROVED |
 | 43 | Inbox path | Exact `/inbox`; anything else is 404 | APPROVED |
 | 44 | Threaded service | `ThreadingHTTPServer`; one SQLite connection per request, 5 s busy timeout; `BEGIN IMMEDIATE` keeps dedup correct | APPROVED |
 | 45 | Demo port | `demo.sh` uses 8765 for both rounds, overridable, falling back to a free port | APPROVED |
@@ -381,9 +381,6 @@ Current milestone: **W3 (Approve, settle up, live status, resume, submission saf
 - Shares are equal among the people on an item; partial shares ("had a little") are not
   supported until S2.
 - "Viewing as" is not authentication: anyone can pick any name.
-- The inbox's duplicate mark compares payer->payee pairs. If one service database were
-  reused for two runs, legitimate repeats would be marked too. In the app every
-  settle-up shares `data/service.db`, so a second settle-up repeating a pair shows it.
 - If the app process is hard-killed while a runner is sending, the runner child keeps
   going for a moment. After restarting the app, wait a few seconds before Resume (two
   runners on one run database is the "one runner per database" limit above).

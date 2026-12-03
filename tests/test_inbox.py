@@ -137,6 +137,18 @@ def test_duplicates_are_marked_under_no_dedup(no_dedup_service):
     ]
 
 
+def test_same_pair_with_a_new_key_is_not_a_duplicate(service):
+    """Decision 42: a duplicate is one key applied twice. Asking Bob again
+    later (a new settle-up, a new key) is a new request, not a duplicate."""
+    post(service, "key-1", BOB_OWES_ALICE)
+    post(service, "key-2", BOB_OWES_ALICE)
+
+    inbox = parse_inbox(get(service)[2])
+
+    assert inbox.sections == {"Alice": [(1, "Bob", "$12.50", "key-1", False),
+                                        (2, "Bob", "$12.50", "key-2", False)]}
+
+
 def test_replay_with_dedup_shows_one_row_and_no_duplicate(service):
     post(service, "key-1", BOB_OWES_ALICE)
     post(service, "key-1", BOB_OWES_ALICE)

@@ -156,9 +156,12 @@ def render_inbox(db_path, dedup):
     finally:
         conn.close()
 
-    # Same rule as demo.sh: a payer->payee pair seen more than once is a
-    # duplicate. One run's minimum settlement never repeats a pair.
-    pair_counts = Counter((payer, payee) for _, _, payer, payee, _ in rows)
+    # Same rule as demo.sh: a request whose idempotency key appears more than
+    # once is a duplicate, the same request applied twice. That only happens
+    # with --no-dedup; with dedup on a key is stored once. Comparing keys, not
+    # payer->payee pairs, means a later settle-up that asks the same person
+    # again (a new key) isn't marked.
+    key_counts = Counter(key for _, key, _, _, _ in rows)
     by_payee = {}
     for row in rows:
         by_payee.setdefault(row[3], []).append(row)
@@ -192,7 +195,7 @@ def render_inbox(db_path, dedup):
             "<th>key</th><th></th></tr>"
         )
         for request_id, key, payer, _, amount_cents in received:
-            dup = pair_counts[(payer, payee)] > 1
+            dup = key_counts[key] > 1
             row_class = "request duplicate" if dup else "request"
             mark = "DUPLICATE" if dup else ""
             amount = f"${amount_cents // 100}.{amount_cents % 100:02d}"

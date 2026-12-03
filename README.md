@@ -42,7 +42,7 @@ into 6 payment requests, then runs two rounds:
 
 Open the inbox at `http://127.0.0.1:8765/inbox` (the script prints the address each
 round; it picks a free port if 8765 is busy). It refreshes every 2 seconds and marks
-repeated payer -> payee pairs `DUPLICATE`. See [DEMO.md](DEMO.md) for a step-by-step
+a request whose idempotency key was applied more than once `DUPLICATE`. See [DEMO.md](DEMO.md) for a step-by-step
 walkthrough.
 
 ## Web app (phase 2, in progress)
