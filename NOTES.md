@@ -331,3 +331,46 @@ draft is never refused with a 422 while a double-click still reuses the key.
   unassigned item the script untapped Drew, then re-tapped the first chip in the row,
   which is Alex. Fixed to re-tap Drew; the script now also compares the review's shares
   with the fixture.
+
+## 2026-12-02: W2, Home, "Viewing as", group hub and running balances (`e6a5d72`)
+
+**Built:** `GET /api/groups/<id>/balances` turns all of a group's unsettled outings into
+one split.py event and returns each member's share, paid and balance, the fewest
+payments, and how many payments settling each outing on its own would take.
+`GET /api/people/<id>/groups` gives Home the viewer's groups and their net balance in
+each. The frontend gained the "Viewing as" picker ("Who are you?" on a first visit,
+remembered in `localStorage`, switchable from the top bar), a Home page replacing the
+temporary start page, and the group hub: your balance, "If you settled up now" (with
+Settle up disabled until W3), everyone's balance, and the outings. "Add an outing" on a
+hub opens the flow with that group picked; outing detail links back to its hub. All
+money still comes from split.py; JavaScript only formats it. 12 new pytest cases
+(211 total), 19 new vitest cases (90 total).
+
+**Results:** your `group_two_outings` fixture entered through the API gives exactly its
+shares, balances and 6 payments, and 8 if each outing were settled alone. A
+headless-Chrome walk-through: as Alex, "you're owed $110.88" and six "… pays you"
+lines; as Casey, "you owe $7.16" and "You pay Alex"; Harper sees only Weekend trip; no
+console errors and no horizontal scroll at 1280px or 375px.
+
+**My decisions:**
+- Confirmed decision 50: group balances come from one combined event, the same one W3's
+  runner will get, so the preview is exactly what would be sent. Accepted the side
+  effect: rounding happens once across the group, so a group share can be 1 cent off
+  the sum of the outings' own shares (two $10 bills split 3 ways: 668 vs 667). The hub
+  says so in one line.
+- Group fixtures go in `tests/fixtures/groups/` (decision 76).
+- "Viewing as": ask on first visit, Home lists only my groups (decision 77).
+- Approved the "6 payments instead of 8" count (decision 78).
+
+**Bug: the new fixture broke 5 existing tests.**
+- *Symptom:* after committing `group_two_outings.json`, 5 tests failed with
+  `KeyError: 'input'` (four in `test_split.py`, one for `/api/samples`).
+- *How the cause was found:* the agent ran the suite before planning. Phase 1 tests and
+  the samples endpoint read every `tests/fixtures/*.json` as a single event with an
+  `input` key, and the group fixture has `outings` instead.
+- *Fix:* moved the fixture to `tests/fixtures/groups/` (`9529ca1`), content unchanged.
+  The glob doesn't look in subfolders, so no phase 1 test changed.
+
+**Other bug:** found in the first 375px screenshot: in the hub's balance list the
+"share · paid" figures didn't wrap, squeezing names to one letter per line. The figures
+now sit under the name.
