@@ -159,7 +159,7 @@ def test_preview_matches_save_and_writes_nothing(client, db_path):
     assert count_rows(db_path, "outings") == 0
     assert count_rows(db_path, "receipts") == 0
     saved = client.post(f"/api/groups/{gid}/outings", json=body).get_json()
-    for key in ("id", "group", "created_at"):
+    for key in ("id", "group", "created_at", "status", "settle_up"):
         saved.pop(key)
     assert preview.get_json() == saved
 
@@ -370,7 +370,8 @@ def test_group_lists_its_outings(client):
     outing = post_fixture(client, "sushi_dinner").get_json()
     group = client.get(f"/api/groups/{outing['group']['id']}").get_json()
     assert group["outings"] == [{"id": outing["id"], "title": "sushi dinner",
-                                 "date": None, "total_cents": SUSHI_PRINTED_TOTAL}]
+                                 "date": None, "total_cents": SUSHI_PRINTED_TOTAL,
+                                 "status": "open"}]
 
 
 @pytest.mark.parametrize("body, message", [

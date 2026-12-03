@@ -77,7 +77,64 @@ CREATE TABLE IF NOT EXISTS even_sharers (
     person_id  INTEGER NOT NULL REFERENCES people(id),
     PRIMARY KEY (receipt_id, person_id)
 ) STRICT;
+
+-- W3: one row per Approve. The event the runner gets is stored here, so a
+-- Resume rewrites exactly the same file (the runner refuses a changed one).
+CREATE TABLE IF NOT EXISTS settle_ups (
+    id             INTEGER PRIMARY KEY,
+    group_id       INTEGER NOT NULL REFERENCES groups(id),
+    client_key     TEXT NOT NULL UNIQUE,   -- decision 51: one Approve, one settle-up
+    client_body    TEXT NOT NULL,          -- canonical JSON of the request
+    event_json     TEXT NOT NULL,
+    run_db         TEXT NOT NULL,          -- relative to the data folder (decision 47)
+    payment_count  INTEGER NOT NULL,
+    crash_on_step  INTEGER,                -- --demo only (decision 55)
+    created_at     TEXT NOT NULL,
+    completed_at   TEXT,                   -- set once every payment is delivered
+    last_exit_code INTEGER
+) STRICT;
+
+-- At most one unfinished settle-up per group, enforced by the database, so
+-- two simultaneous Approves can't both get through.
+CREATE UNIQUE INDEX IF NOT EXISTS one_unfinished_settle_up_per_group
+    ON settle_ups (group_id) WHERE completed_at IS NULL;
+
+-- An outing is in at most one settle-up (outing_id is the key), and being
+-- here is what locks it (decision 52).
+CREATE TABLE IF NOT EXISTS settle_up_outings (
+    outing_id    INTEGER PRIMARY KEY REFERENCES outings(id),
+    settle_up_id INTEGER NOT NULL REFERENCES settle_ups(id)
+) STRICT;
 """
+
+# Decision 52: a locked outing's rows can't change, whatever code path tries.
+# For each table, the SQL that finds the outing a row belongs to ({r} is OLD
+# or NEW). There is no edit endpoint yet (S4); one added later inherits this.
+OUTING_OF_ROW = {
+    "outings": "{r}.id",
+    "receipts": "{r}.outing_id",
+    "items": "(SELECT outing_id FROM receipts WHERE id = {r}.receipt_id)",
+    "item_sharers": "(SELECT r.outing_id FROM items i JOIN receipts r ON r.id = i.receipt_id"
+                    " WHERE i.id = {r}.item_id)",
+    "even_sharers": "(SELECT outing_id FROM receipts WHERE id = {r}.receipt_id)",
+}
+
+
+def lock_triggers():
+    sql = []
+    for table, outing_of in OUTING_OF_ROW.items():
+        rows = {"INSERT": ["NEW"], "UPDATE": ["OLD", "NEW"], "DELETE": ["OLD"]}
+        for op, aliases in rows.items():
+            if table == "outings" and op == "INSERT":
+                continue  # a new outing can't be in a settle-up yet
+            locked = " OR ".join(
+                f"EXISTS (SELECT 1 FROM settle_up_outings WHERE outing_id = {outing_of.format(r=a)})"
+                for a in aliases)
+            sql.append(
+                f"CREATE TRIGGER IF NOT EXISTS lock_{table}_{op.lower()}"
+                f" BEFORE {op} ON {table} WHEN {locked}"
+                f" BEGIN SELECT RAISE(ABORT, 'outing is locked'); END;")
+    return "\n".join(sql)
 
 # Decision 58: every name used in the hand-checked fixtures, and one group per
 # fixture cast, each at most 10 people. No outings, so empty states show.
@@ -128,6 +185,7 @@ def init_db(path, reset=False):
     conn = connect(path)
     try:
         conn.executescript(SCHEMA)
+        conn.executescript(lock_triggers())
         if fresh:
             seed(conn)
     finally:
@@ -209,12 +267,17 @@ def groups_for_person(conn, person_id):
 
 
 def unsettled_outing_ids(conn, group_id):
-    """The outings a group's balances and settle-up cover (decision 49).
-
-    Settle-ups don't exist until W3, so in W2 every outing is unsettled. W3
-    adds the "not part of a settle-up" filter here, in one place.
-    """
-    return group_outing_ids(conn, group_id)
+    """The open outings: in no settle-up yet. Balances and the next settle-up
+    cover exactly these (decisions 49, 50). An outing leaves this list when it
+    is approved into a settle-up, not when sending finishes, so the hub's
+    preview is always what the next Settle up would send."""
+    rows = conn.execute(
+        "SELECT id FROM outings WHERE group_id = ?"
+        " AND id NOT IN (SELECT outing_id FROM settle_up_outings)"
+        " ORDER BY date IS NULL, date, id",
+        (group_id,),
+    ).fetchall()
+    return [row["id"] for row in rows]
 
 
 def group_outing_ids(conn, group_id):
@@ -346,3 +409,84 @@ def outing_event(outing, names, receipt_ids):
             entry["tip_cents"] = receipt["tip_cents"]
         receipts.append(entry)
     return {"description": outing["title"], "receipts": receipts}
+
+
+# --- settle-ups (W3) ------------------------------------------------------------
+
+def get_settle_up(conn, settle_up_id):
+    row = conn.execute("SELECT * FROM settle_ups WHERE id = ?", (settle_up_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def settle_up_for_key(conn, client_key):
+    row = conn.execute("SELECT * FROM settle_ups WHERE client_key = ?", (client_key,)).fetchone()
+    return dict(row) if row else None
+
+
+def unfinished_settle_up(conn, group_id):
+    row = conn.execute(
+        "SELECT * FROM settle_ups WHERE group_id = ? AND completed_at IS NULL", (group_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def group_settle_ups(conn, group_id):
+    """Newest first."""
+    rows = conn.execute(
+        "SELECT * FROM settle_ups WHERE group_id = ? ORDER BY id DESC", (group_id,)
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def settle_up_outing_ids(conn, settle_up_id):
+    rows = conn.execute(
+        "SELECT so.outing_id FROM settle_up_outings so JOIN outings o ON o.id = so.outing_id"
+        " WHERE so.settle_up_id = ? ORDER BY o.date IS NULL, o.date, o.id",
+        (settle_up_id,),
+    ).fetchall()
+    return [row["outing_id"] for row in rows]
+
+
+def settle_up_of_outing(conn, outing_id):
+    row = conn.execute(
+        "SELECT s.* FROM settle_up_outings so JOIN settle_ups s ON s.id = so.settle_up_id"
+        " WHERE so.outing_id = ?",
+        (outing_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def insert_settle_up(conn, group_id, outing_ids, client_key, client_body, event_json,
+                     payment_count, crash_on_step):
+    """Create a settle-up and lock its outings. Call inside a transaction.
+
+    The id is chosen here (under the write lock) because the run database's
+    file name, stored in the same row, contains it.
+    """
+    settle_up_id = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM settle_ups").fetchone()[0]
+    conn.execute(
+        "INSERT INTO settle_ups (id, group_id, client_key, client_body, event_json, run_db,"
+        " payment_count, crash_on_step, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (settle_up_id, group_id, client_key, client_body, event_json,
+         f"runs/settle-up-{settle_up_id}.db", payment_count, crash_on_step, now()),
+    )
+    conn.executemany(
+        "INSERT INTO settle_up_outings (outing_id, settle_up_id) VALUES (?, ?)",
+        [(oid, settle_up_id) for oid in outing_ids],
+    )
+    return settle_up_id
+
+
+def record_exit(conn, settle_up_id, exit_code):
+    """The runner finished with exit_code. Exit 0 means every payment was delivered."""
+    with transaction(conn):
+        conn.execute("UPDATE settle_ups SET last_exit_code = ? WHERE id = ?",
+                     (exit_code, settle_up_id))
+        if exit_code == 0:
+            mark_completed(conn, settle_up_id)
+
+
+def mark_completed(conn, settle_up_id):
+    """Call inside a transaction. Idempotent: the first completion time stays."""
+    conn.execute("UPDATE settle_ups SET completed_at = ? WHERE id = ? AND completed_at IS NULL",
+                 (now(), settle_up_id))

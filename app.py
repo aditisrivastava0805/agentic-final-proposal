@@ -1,7 +1,12 @@
 """App API: groups, people and outings over JSON (phase 2).
 
-    python app.py                 # http://127.0.0.1:8000, data in data/app.db
-    python app.py --reset         # delete and reseed data/app.db first
+    python app.py                 # http://127.0.0.1:8000, data in data/
+    python app.py --reset         # delete app.db, service.db and runs, reseed
+    python app.py --demo          # also show the "crash on payment K" control
+
+`python app.py` also starts the mock payment service (service.py) as a
+subprocess, on port 8001 by default, and stops it on exit: one command runs
+the whole demo. Settle-ups run runner.py against it (see settleup.py).
 
 The app never computes shares, balances or payments: it builds split.py's
 event format from what people typed and asks split.py. Amounts are integer
@@ -9,12 +14,20 @@ cents in and out.
 """
 
 import argparse
+import atexit
 import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
 from datetime import date as Date
 from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+import settleup
 import split
 import store
 
@@ -41,11 +54,75 @@ class ApiError(Exception):
         self.status = status
 
 
-def create_app(db_path, dist_dir=DIST):
+def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir=None):
+    """service_url: the mock payment service settle-ups send to (None: Settle up
+    answers 503). demo: allow the crash control (decision 55). data_dir: where
+    each settle-up's run database, event file and log go (default: next to
+    app.db)."""
     dist_dir = Path(dist_dir)
+    data_dir = Path(data_dir) if data_dir else Path(db_path).parent
     app = Flask(__name__, static_folder=None)
     app.json.sort_keys = False
     store.init_db(db_path)
+    inbox_url = service_url.rstrip("/") + "/inbox" if service_url else None
+
+    def record_exit(settle_up_id, exit_code):
+        conn = store.connect(db_path)
+        try:
+            store.record_exit(conn, settle_up_id, exit_code)
+        finally:
+            conn.close()
+
+    runners = settleup.RunnerPool(record_exit)
+    app.runners = runners   # tests wait on it
+
+    def start_runner(row, crash_on_step=None):
+        """Start runner.py for a settle-up. False if one is already running.
+
+        The event file is rewritten from the copy in app.db every time, so a
+        Resume hands the runner exactly what the first start did. os.replace
+        swaps the whole file at once, so a runner reading it never sees half.
+        """
+        run_db = data_dir / row["run_db"]
+        run_db.parent.mkdir(parents=True, exist_ok=True)
+        event_file = run_db.with_suffix(".json")
+        tmp = run_db.with_suffix(".json.tmp")
+        tmp.write_text(row["event_json"])
+        os.replace(tmp, event_file)
+        return runners.start(row["id"],
+                             settleup.runner_args(run_db, event_file, service_url),
+                             settleup.runner_env(crash_on_step),
+                             run_db.with_suffix(".log"))
+
+    def refreshed(conn, row):
+        """(row, running, steps), marking the settle-up completed if its run
+        database shows every payment delivered and no runner is running.
+
+        Completion normally comes from the runner's exit code, but the app could
+        have stopped before writing it down. The run database is the truth, so
+        a status read repairs it. A run with zero payments never gets steps, so
+        it counts as done once no runner is running.
+        """
+        running = runners.running(row["id"])
+        steps = settleup.read_steps(data_dir / row["run_db"])
+        delivered = (len(steps) == row["payment_count"]
+                     and all(s["status"] == "COMPLETED" for s in steps))
+        if row["completed_at"] is None and not running and delivered:
+            with store.transaction(conn):
+                store.mark_completed(conn, row["id"])
+            row = store.get_settle_up(conn, row["id"])
+        return row, running, steps
+
+    def settle_up_view(conn, row):
+        row, running, steps = refreshed(conn, row)
+        return build_settle_up_view(conn, row, running, steps, demo, inbox_url,
+                                    data_dir / row["run_db"])
+
+    def settle_up_summary(conn, row):
+        row, running, _steps = refreshed(conn, row)
+        return {"id": row["id"], "created_at": row["created_at"],
+                "completed_at": row["completed_at"], "payment_count": row["payment_count"],
+                "state": settle_up_state(row, running)}
 
     def db():
         if "db" not in g:
@@ -101,7 +178,13 @@ def create_app(db_path, dist_dir=DIST):
 
     @app.get("/api/groups/<int:group_id>/balances")
     def balances(group_id):
-        return jsonify(group_balances(db(), group_id))
+        conn = db()
+        view = group_balances(conn, group_id)
+        history = [settle_up_summary(conn, row) for row in store.group_settle_ups(conn, group_id)]
+        view["unfinished_settle_up"] = next(
+            (s for s in history if s["state"] != "completed"), None)
+        view["settle_ups"] = history
+        return jsonify(view)
 
     @app.get("/api/people/<int:person_id>/groups")
     def person_groups(person_id):
@@ -218,6 +301,111 @@ def create_app(db_path, dist_dir=DIST):
                         "printed_total_cents": printed,
                         "matches_printed": None if printed is None else printed == computed})
 
+    # --- settle-ups (W3) -----------------------------------------------------
+
+    @app.get("/api/config")
+    def config():
+        return jsonify({"demo": demo, "inbox_url": inbox_url})
+
+    @app.post("/api/groups/<int:group_id>/settle-ups")
+    def create_settle_up(group_id):
+        """Approve: one settle-up covering the group's open outings.
+
+        Decision 51: the browser makes client_key when the Approve screen opens
+        and sends it with every copy of this request. However many copies
+        arrive, one settle-up is created and one runner started; repeats get
+        the existing settle-up back (200).
+        """
+        conn = db()
+        body = json_body()
+        check_keys(body, {"client_key", "outing_ids"}, {"crash_on_step"}, "settle-up")
+        client_key = text(body["client_key"], "client_key")
+        outing_ids = body["outing_ids"]
+        if not isinstance(outing_ids, list) or not all(is_id(i) for i in outing_ids) \
+                or len(set(outing_ids)) != len(outing_ids):
+            raise ApiError("outing_ids must be a list of different outing ids")
+        crash = body.get("crash_on_step")
+        if crash is not None:
+            if not demo:
+                raise ApiError("crash_on_step needs the app started with --demo")
+            if not is_id(crash):
+                raise ApiError("crash_on_step must be a positive integer")
+        require_group(conn, group_id)
+        client_body = canonical({"group_id": group_id,
+                                 **{k: v for k, v in body.items() if k != "client_key"}})
+
+        def repeat(existing):
+            if existing["client_body"] != client_body:
+                raise ApiError("This client_key was already used for a different settle-up", 422)
+            return jsonify(settle_up_view(conn, existing)), 200
+
+        existing = store.settle_up_for_key(conn, client_key)
+        if existing:
+            return repeat(existing)
+        # Decision 80: check the service answers before creating or locking
+        # anything, so a down service leaves the group exactly as it was.
+        if not settleup.service_is_up(service_url):
+            raise ApiError("The payment service isn't running. Start the app again"
+                           " (it starts the service), then press Approve again.", 503)
+        unfinished = store.unfinished_settle_up(conn, group_id)
+        if unfinished:
+            refreshed(conn, unfinished)  # it may have finished unrecorded
+
+        with store.transaction(conn):
+            # Checked again under the write lock: a copy of this request may
+            # have created the settle-up since the check above.
+            existing = store.settle_up_for_key(conn, client_key)
+            if existing:
+                return repeat(existing)
+            unfinished = store.unfinished_settle_up(conn, group_id)
+            if unfinished:
+                raise ApiError(f"A settle-up is already in progress (settle-up "
+                               f"{unfinished['id']}). Finish it first.", 409)
+            open_ids = store.unsettled_outing_ids(conn, group_id)
+            if not open_ids:
+                raise ApiError("Nothing to settle: this group has no open outings")
+            if sorted(outing_ids) != sorted(open_ids):
+                raise ApiError("The outings changed since you opened this screen."
+                               " Review again.", 409)
+            names = {p["id"]: p["name"] for p in store.list_people(conn)}
+            receipts, _separately = open_group_receipts(conn, open_ids, names)
+            event = {"receipts": receipts}
+            # Counting the requests split.py will produce, not computing money.
+            payment_count = len(split.split(event))
+            if crash is not None and crash > payment_count:
+                raise ApiError(f"This settle-up sends {payment_count} payment requests;"
+                               f" crash_on_step must be at most {payment_count}")
+            settle_up_id = store.insert_settle_up(
+                conn, group_id, open_ids, client_key, client_body, canonical(event),
+                payment_count, crash)
+        row = store.get_settle_up(conn, settle_up_id)
+        start_runner(row, crash_on_step=crash)  # the crash applies to the first start only
+        return jsonify(settle_up_view(conn, row)), 201
+
+    @app.get("/api/settle-ups/<int:settle_up_id>")
+    def get_settle_up(settle_up_id):
+        conn = db()
+        return jsonify(settle_up_view(conn, require_settle_up(conn, settle_up_id)))
+
+    @app.post("/api/settle-ups/<int:settle_up_id>/resume")
+    def resume(settle_up_id):
+        """Start the runner again on the same run database. It finds the
+        interrupted step IN_PROGRESS and retries it with its stored token, so
+        the service returns the saved response instead of a second request.
+        Never armed with a crash (decision 27 would make it crash again)."""
+        conn = db()
+        row, running, _steps = refreshed(conn, require_settle_up(conn, settle_up_id))
+        if row["completed_at"]:
+            raise ApiError("This settle-up already finished", 409)
+        if running:
+            raise ApiError("This settle-up is already sending", 409)
+        if not settleup.service_is_up(service_url):
+            raise ApiError("The payment service isn't running. Start the app again"
+                           " (it starts the service), then press Resume.", 503)
+        if not start_runner(row):
+            raise ApiError("This settle-up is already sending", 409)
+        return jsonify(settle_up_view(conn, row)), 202
+
     # --- the built frontend --------------------------------------------------
 
     @app.get("/")
@@ -283,6 +471,13 @@ def person_ids(conn, ids, where):
     if unknown:
         raise ApiError(f"{where}: no person with id {', '.join(map(str, unknown))}")
     return ids
+
+
+def require_settle_up(conn, settle_up_id):
+    row = store.get_settle_up(conn, settle_up_id)
+    if row is None:
+        raise ApiError("No such settle-up", 404)
+    return row
 
 
 def require_group(conn, group_id):
@@ -413,7 +608,8 @@ def group_detail(conn, group_id):
     outings = []
     for outing_id in store.group_outing_ids(conn, group_id):
         view = saved_outing_view(conn, outing_id)
-        outings.append({key: view[key] for key in ("id", "title", "date", "total_cents")})
+        outings.append({**{key: view[key] for key in ("id", "title", "date", "total_cents")},
+                        "status": view["status"]})
     return {**group, "members": store.group_members(conn, group_id), "outings": outings}
 
 
@@ -429,16 +625,8 @@ def group_balances(conn, group_id):
     members = store.group_members(conn, group_id)
     names = {p["id"]: p["name"] for p in store.list_people(conn)}
     ids = {name: pid for pid, name in names.items()}
-    receipts, separately = [], 0
     outing_ids = store.unsettled_outing_ids(conn, group_id)
-    for outing_id in outing_ids:
-        outing = store.load_outing(conn, outing_id)
-        receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
-        event = store.outing_event(outing, names, receipt_ids)
-        receipts.extend(event["receipts"])
-        # Counting payments, not money math: how many requests settling each
-        # outing on its own would take, to compare with the netted list.
-        separately += len(split.settle(split.balances(event, split.compute_shares(event))))
+    receipts, separately = open_group_receipts(conn, outing_ids, names)
 
     shares, balances, payments, paid = {}, {}, [], {}
     if receipts:  # split.py needs at least one receipt
@@ -465,6 +653,91 @@ def group_balances(conn, group_id):
     }
 
 
+def open_group_receipts(conn, outing_ids, names):
+    """One combined list of split.py receipts for these outings (decision 50),
+    plus how many payments settling each outing alone would take.
+
+    Both the hub's balances and a settle-up's event come from here, so the
+    preview is exactly what Approve sends.
+    """
+    receipts, separately = [], 0
+    for outing_id in outing_ids:
+        outing = store.load_outing(conn, outing_id)
+        receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
+        event = store.outing_event(outing, names, receipt_ids)
+        receipts.extend(event["receipts"])
+        # Counting payments, not money math: how many requests settling each
+        # outing on its own would take, to compare with the netted list.
+        separately += len(split.settle(split.balances(event, split.compute_shares(event))))
+    return receipts, separately
+
+
+def settle_up_state(row, running):
+    """completed, sending, or interrupted (not finished and no runner running)."""
+    if row["completed_at"]:
+        return "completed"
+    return "sending" if running else "interrupted"
+
+
+def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
+    """What the status page shows (decision 54). Each payment's status comes
+    from the runner's own database:
+      PENDING -> pending; IN_PROGRESS -> sending while the runner runs,
+      unconfirmed once it has stopped (window B or C: the request may or may
+      not have arrived; Resume settles it with the same token);
+      COMPLETED -> delivered, with the service's request_id.
+    Before the runner has written its steps, the list is split.py's output for
+    the stored event, all pending.
+    """
+    ids = {p["name"]: p["id"] for p in store.list_people(conn)}
+    state = settle_up_state(row, running)
+
+    def person(name):
+        return {"id": ids.get(name), "name": name}
+
+    payments = []
+    if steps:
+        for s in steps:
+            status = {"PENDING": "pending", "COMPLETED": "delivered"}.get(
+                s["status"], "sending" if running else "unconfirmed")
+            request_id = None
+            if s["status"] == "COMPLETED":
+                request_id = json.loads(s["response_body"])["request_id"]
+            payments.append({"position": s["position"], "payer": person(s["payer"]),
+                             "payee": person(s["payee"]), "amount_cents": s["amount_cents"],
+                             "status": status, "request_id": request_id})
+    else:
+        planned = split.split(json.loads(row["event_json"]))
+        payments = [{"position": n, "payer": person(payer), "payee": person(payee),
+                     "amount_cents": amount, "status": "pending", "request_id": None}
+                    for n, (payer, payee, amount) in enumerate(planned, start=1)]
+
+    message = None
+    if state == "interrupted":
+        message = settleup.EXIT_MESSAGES.get(row["last_exit_code"], settleup.STOPPED_UNKNOWN)
+    outings = []
+    for outing_id in store.settle_up_outing_ids(conn, row["id"]):
+        outing = store.load_outing(conn, outing_id)
+        outings.append({"id": outing_id, "title": outing["title"], "date": outing["date"]})
+    view = {
+        "id": row["id"],
+        "group": store.get_group(conn, row["group_id"]),
+        "created_at": row["created_at"],
+        "completed_at": row["completed_at"],
+        "state": state,
+        "message": message,
+        "can_resume": state == "interrupted",
+        "payment_count": row["payment_count"],
+        "payments": payments,
+        "outings": outings,
+        "inbox_url": inbox_url,
+    }
+    if demo:
+        view["crash_on_step"] = row["crash_on_step"]
+        view["log"] = settleup.tail(run_db.with_suffix(".log"))
+    return view
+
+
 def saved_outing_view(conn, outing_id):
     outing = store.load_outing(conn, outing_id)
     if outing is None:
@@ -474,7 +747,16 @@ def saved_outing_view(conn, outing_id):
     names = {p["id"]: p["name"] for p in store.list_people(conn)}
     receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
     view = outing_view(outing, names, receipt_ids)
-    return {"id": outing_id, "group": group, "created_at": outing["created_at"], **view}
+    # Decision 81: open (in no settle-up), settling (approved, not finished
+    # sending; locked) or settled.
+    settle_up = store.settle_up_of_outing(conn, outing_id)
+    status = "open" if settle_up is None else (
+        "settled" if settle_up["completed_at"] else "settling")
+    return {"id": outing_id, "group": group, "created_at": outing["created_at"],
+            "status": status,
+            "settle_up": settle_up and {"id": settle_up["id"],
+                                        "completed_at": settle_up["completed_at"]},
+            **view}
 
 
 def outing_view(outing, names, receipt_ids):
@@ -571,15 +853,93 @@ def sample_receipt(r, ids):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Bill splitter app API")
+    parser = argparse.ArgumentParser(description="Bill splitter app")
     parser.add_argument("--db", default=str(ROOT / "data" / "app.db"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--service-port", type=int, default=8001,
+                        help="port for the mock payment service (a free one if taken)")
     parser.add_argument("--reset", action="store_true",
-                        help="delete and reseed the app database first")
+                        help="delete the app database, the service database and all runs first")
+    parser.add_argument("--demo", action="store_true",
+                        help='show the "crash on payment K" control (decision 55)')
     args = parser.parse_args()
+    data_dir = Path(args.db).resolve().parent
+    if args.reset:
+        reset_data(data_dir)
     store.init_db(args.db, reset=args.reset)
-    create_app(args.db).run(host=args.host, port=args.port)
+    service_url = start_service(data_dir, args.service_port)
+    app = create_app(args.db, service_url=service_url, demo=args.demo, data_dir=data_dir)
+    print(f"app:   http://{args.host}:{args.port}")
+    print(f"inbox: {service_url}/inbox  (service log: {data_dir / 'service.log'})")
+    if args.demo:
+        print("DEMO MODE: the settle-up screen offers a crash on payment K")
+    # Never the reloader: it runs main() in a second process, which would start
+    # a second service. The service starts here, in the serving process only.
+    app.run(host=args.host, port=args.port, debug=False, use_reloader=False, threaded=True)
+
+
+def reset_data(data_dir):
+    """--reset: everything a settle-up leaves behind, so a fresh demo starts
+    with an empty inbox. Only these known names are removed."""
+    for name in ("service.db", "service.db-journal", "service.log"):
+        (data_dir / name).unlink(missing_ok=True)
+    runs = data_dir / "runs"
+    if runs.is_dir():
+        for path in runs.iterdir():
+            path.unlink()
+        runs.rmdir()
+
+
+def start_service(data_dir, port):
+    """Start service.py as a subprocess (decision 80) and stop it when the app
+    exits. Returns its URL."""
+    if not port_is_free(port):
+        old = port
+        port = free_port()
+        print(f"port {old} is taken; the payment service uses {port} instead")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with open(data_dir / "service.log", "a") as log:
+        proc = subprocess.Popen(
+            [sys.executable, str(ROOT / "service.py"), "--db", str(data_dir / "service.db"),
+             "--port", str(port)],
+            stdout=log, stderr=subprocess.STDOUT)
+
+    def stop():
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=5)
+
+    atexit.register(stop)
+    # atexit runs on Ctrl-C and normal exit; make a plain `kill` exit normally too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    deadline = time.monotonic() + 5
+    while True:
+        if proc.poll() is not None:
+            sys.exit(f"the payment service failed to start; see {data_dir / 'service.log'}")
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            break
+        except OSError:
+            if time.monotonic() > deadline:
+                sys.exit("the payment service did not start listening in time")
+            time.sleep(0.05)
+    return f"http://127.0.0.1:{port}"
+
+
+def port_is_free(port):
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 if __name__ == "__main__":

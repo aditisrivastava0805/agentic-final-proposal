@@ -284,11 +284,11 @@ Status is `PROVISIONAL` until the owner confirms.
 | 48 | Identity | "Viewing as" person picker, remembered in the browser; not authentication. Seeded demo accounts | APPROVED |
 | 49 | Group balances | Recalculated across all of a group's unsettled outings whenever one is added or changed, so only the net is owed | APPROVED |
 | 50 | Settle-up execution | Settle up writes one event file combining all unsettled outings' receipts (receipt ids prefixed by outing id) and starts `runner.py --event` on it as a subprocess. The engine nets everything and computes the fewest payments; the 10-person cap applies per group. The group hub's balances and preview come from the same combined event, so they are exactly what would be sent; rounding happens once across the group, so a group share can be 1 cent off the sum of the outings' own shares, and the hub says so | APPROVED |
-| 51 | Submission safety | The frontend creates a key when the review screen opens and sends it with Approve / Settle up. `app.db` stores settle-ups unique by that key; a repeat returns the existing settle-up instead of starting another | PROVISIONAL |
-| 52 | Locking | Outings included in a settle-up become read-only. Editing them is refused | PROVISIONAL |
+| 51 | Submission safety | The frontend creates a key when the Approve screen opens and sends it with Approve (`client_key`). `settle_ups.client_key` is UNIQUE; the check and insert run under `BEGIN IMMEDIATE`. A repeat returns the existing settle-up (200) and starts no runner; the same key with a different body (canonical JSON) is 422 and changes nothing | APPROVED |
+| 52 | Locking | An outing is locked when it is approved into a settle-up (not when sending finishes); it can be in at most one. SQLite triggers refuse any change to a locked outing's rows (outings, receipts, items, sharers), so a future edit path (S4) inherits the lock | APPROVED |
 | 53 | Receipt-total check | The flow asks for the receipt's printed total and warns when items + tax + tip don't match it. It warns; it doesn't block. The API stores `printed_total_cents` (nullable) and returns `matches_printed` true/false/null | APPROVED |
-| 54 | Settle-up status | The frontend polls the API for each payment's state, read from the settle-up's runner database: pending, sending, delivered, failed. Resume restarts the runner on the same run database | PROVISIONAL |
-| 55 | Crash demo in the app | `python app.py --demo` shows a "crash on payment K" control on the settle-up screen that passes `CRASH_AT=after_effect` and `CRASH_ON_STEP` to the runner subprocess. Hidden and disabled without `--demo` | PROVISIONAL |
+| 54 | Settle-up status | The frontend polls `GET /api/settle-ups/<id>` (1 s while sending). Each payment's state is read from the settle-up's runner database: pending, sending (IN_PROGRESS, runner running), unconfirmed (IN_PROGRESS, runner stopped; shown in the failed style), delivered. The runner's exit code becomes one plain message. Resume restarts the runner on the same run database, with the event file rewritten from the copy in `app.db`; at most one runner per settle-up | APPROVED |
+| 55 | Crash demo in the app | `python app.py --demo` shows a "crash on payment K" control on the Approve screen; the API accepts `crash_on_step` only in demo mode and passes `CRASH_AT=after_effect` and `CRASH_ON_STEP` to the first runner start only (never to Resume). Without `--demo` the app strips any `CRASH_*` variables from the runner's environment. Demo mode also shows the runner's log on the status page | APPROVED |
 | 56 | Data folder | All app data lives in a git-ignored `data/` folder: `data/app.db` now; runner and service databases join it in W3 | APPROVED |
 | 57 | App port | `python app.py` listens on 8000 (5000 is often taken by macOS AirPlay); `--port` overrides | APPROVED |
 | 58 | Seeding | `app.db` is created and seeded on first start; `python app.py --reset` deletes and reseeds it. Seed: 12 people covering every fixture name, 3 groups (Sushi crew, Weekend trip, Pizza night), no outings | APPROVED |
@@ -312,6 +312,13 @@ Status is `PROVISIONAL` until the owner confirms.
 | 76 | Group fixtures | Live in `tests/fixtures/groups/`, since phase 1 tests and `/api/samples` read every `tests/fixtures/*.json` as one event | APPROVED |
 | 77 | "Viewing as" behavior | First visit asks "Who are you?"; the choice is kept in `localStorage` (guarded; a failed read asks again) and changed from the top bar. Home lists only the viewer's groups; group hub URLs open for anyone. Balances say "you" for the viewer, names for others | APPROVED |
 | 78 | Hub payment count | `GET /api/groups/<id>/balances` also returns `payments_if_settled_separately_count` (sum of each outing's own payment count), so the hub can say "6 payments instead of 8" | APPROVED |
+| 79 | Approve what you saw | Approve sends the `outing_ids` the Approve screen showed; if the group's open outings differ, 409 "review again" and nothing is created | APPROVED |
+| 80 | Service alongside the app | `python app.py` starts `service.py` as a subprocess (`data/service.db`, log `data/service.log`, port 8001, `--service-port`, a free port if taken) and stops it on exit. Flask's reloader is never used, so only one service starts. `--reset` also deletes the service database and all runs. Approve and Resume first check the service answers (`GET /inbox`, 1 s); if not, 503 and nothing is created or locked. If it dies mid-run the runner exits 3 and Resume retries with the same token | APPROVED |
+| 81 | What "settled" means | An outing is open (in no settle-up: counted in balances), settling (in an unfinished settle-up: locked, out of balances) or settled (its settle-up completed). The hub shows an unfinished settle-up as its own card and "All square" only with no open outings and no unfinished settle-up | APPROVED |
+| 82 | One settle-up per group at a time | A partial unique index allows one unfinished settle-up per group; another Approve gets 409. An interrupted settle-up blocks a new one until it is resumed to completion | APPROVED |
+| 83 | Inbox links | The status page links to the service's own read-only `/inbox` page (new tab): the independent witness, grouped by payee (decision 40). No per-friend anchors (would change `service.py`) | APPROVED |
+| 84 | Settle-up with zero payments | Allowed: the runner prints "nothing to send" and exits 0; the outings become settled | APPROVED |
+| 85 | Completion repair | Completion normally comes from the runner's exit code (a waiter thread). Reading a settle-up also marks it completed if no runner is running and its run database holds exactly `payment_count` steps, all COMPLETED (zero-payment settle-ups: once no runner is running), so a missed exit code after an app restart is repaired | APPROVED |
 
 ## Milestones
 
@@ -359,7 +366,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W3 (Approve, settle up, live status, resume, submission safety): not started**. W1 and W2 are done.
+Current milestone: **W3 (Approve, settle up, live status, resume, submission safety): W3a (backend and tests) built, awaiting review; W3b (frontend) not started**. W1 and W2 are done.
 
 ## Known limitations (document, do not fix)
 
@@ -375,3 +382,8 @@ Current milestone: **W3 (Approve, settle up, live status, resume, submission saf
   supported until S2.
 - "Viewing as" is not authentication: anyone can pick any name.
 - The inbox's duplicate mark compares payer->payee pairs. If one service database were
+  reused for two runs, legitimate repeats would be marked too. In the app every
+  settle-up shares `data/service.db`, so a second settle-up repeating a pair shows it.
+- If the app process is hard-killed while a runner is sending, the runner child keeps
+  going for a moment. After restarting the app, wait a few seconds before Resume (two
+  runners on one run database is the "one runner per database" limit above).
