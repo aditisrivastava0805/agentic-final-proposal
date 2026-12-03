@@ -76,8 +76,11 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
    the owner approves, with all tests passing and the demo working from a fresh clone.
 9. **Design.** All UI follows `DESIGN.md` and uses only the variables in
    `frontend/src/tokens.css`. No new colors, fonts, shadows or radii without asking.
-   Every page needs its empty, loading and error states, and must work at phone
-   width (375px).
+   Every page needs its empty, loading and error states. The target is laptop and
+   desktop width, where the demo runs; pages must stay usable on a phone (no broken
+   layout, no horizontal scroll), but phone-specific polish waits until after the demo
+   (S8, decision 74). Where `DESIGN.md` says mobile-first or "check each screen at
+   375px", this rule wins until then.
 10. **Protect the core.** Do not change the behavior of `split.py`, `runner.py` or
     `service.py` without asking first. Their existing tests must keep passing
     unchanged. The app calls them; it does not reimplement them.
@@ -296,6 +299,16 @@ Status is `PROVISIONAL` until the owner confirms.
 | 63 | Outing fields | Title required, date optional | APPROVED |
 | 64 | Sample receipts | Read from `tests/fixtures/*.json` (`input` only), so the hand-checked fixtures stay the one source of truth | APPROVED |
 | 65 | Outing payments | Step 5's button is "Save outing"; outings never send. Review and outing detail show each person's share, paid and balance for the outing. Per-outing payments, if shown, are labeled "If this outing were settled on its own", because settle-up nets across all unsettled outings (decision 49) | APPROVED |
+| 66 | Receipt total before sharers | `POST /api/receipt-total` takes one receipt's amounts (no sharers) and returns `computed_total_cents` from `split.receipt_total` and `matches_printed`. Step 3 uses it, since preview needs every item to have someone | APPROVED |
+| 67 | Live totals with unassigned items | Step 4 calls preview only once every item has at least one person; until then it says how many items still need someone and highlights them | APPROVED |
+| 68 | Add-outing step count | The flow is 5 steps ("Step N of 5"); it ends at Save outing, and sending belongs to settle-up | APPROVED |
+| 69 | Per-outing payments in W1 | Not shown on review or outing detail; the W2 group hub shows the real settle-up preview | APPROVED |
+| 70 | Balance wording before "Viewing as" | Names ("Drew owes $9.22", "Alex is owed $40.00"); switches to "you" in W2 | APPROVED |
+| 71 | Draft on refresh | Lost in W1 (React state only); saving it in `sessionStorage` is planned for W4 | APPROVED |
+| 72 | Client key generation | `crypto.randomUUID()` when available; otherwise a v4 UUID built from `crypto.getRandomValues`, so Save works over plain http on a LAN IP (not a secure context). Tested with vitest | APPROVED |
+| 73 | After Save | Outing detail shows a "Next: settle up with the group" card, disabled and labeled "coming soon" until W2/W3 | APPROVED |
+| 74 | Target screen width | Laptop/desktop, where the demo runs. Phone width must stay usable; phone-specific polish is S8, after the demo | APPROVED |
+| 75 | Quick picks in step 4 | Each item (and an even split) has "Everyone" (selects every group member) and "Clear" | APPROVED |
 
 ## Milestones
 
@@ -312,7 +325,7 @@ Each milestone: plan, owner approval, build, tests, commit, notes commit.
 
 | # | Milestone | Done when |
 |---|---|---|
-| W1 | **App skeleton and add-outing flow, through review.** Flask API, `app.db`, seeded demo accounts, groups and memberships, outings with itemized and even-split receipts, the guided flow steps 1-5 (no sending), outing detail. Design tokens in place | The sushi fixture entered through the API gives exactly its expected shares; the flow works at phone width |
+| W1 | **App skeleton and add-outing flow, through review.** Flask API, `app.db`, seeded demo accounts, groups and memberships, outings with itemized and even-split receipts, the guided flow steps 1-5 (no sending), outing detail. Design tokens in place | The sushi fixture entered through the API gives exactly its expected shares; the flow works at laptop width and stays usable on a phone |
 | W2 | **Home, group hub and running balances.** "Viewing as" picker, home page with each group's net balance, group hub with members' balances across unsettled outings and the fewest-payments preview | The owner's hand-worked two-outing group fixture gives exactly the expected balances and payments |
 | W3 | **Approve, settle up, live status, resume, submission safety.** Settle-up runs `runner.py` against the mock service; status page; Resume; locking; `--demo` crash control | Crash mid-send, resume, and each friend gets exactly one request; a double-submitted Approve creates one settle-up; existing crash tests still pass |
 | W4 | **Polish and handoff.** Empty, loading and error states; animations and "All square" moment from `DESIGN.md`; README, `DEMO.md` (browser demo), NOTES.md; merge `web-app` into `main` | Fresh clone runs the app and tests from the README; the owner clicks through every page; merged |
@@ -333,6 +346,7 @@ One at a time, each with its own plan and approval.
 | S5 | Activity feed per group | Entry order and content |
 | S6 | Copy-to-group-chat summary | Text matches the split |
 | S7 | Saved default splits | Applying a saved split |
+| S8 | Phone polish: every screen checked and tuned at 375px (item rows, long names, pinned Back/Next, touch targets), per `DESIGN.md`'s mobile-first rules | Screenshot walk-through at 375px with no horizontal scroll or clipped text |
 
 ### Phase 4: extra stretch
 
@@ -342,7 +356,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W1b (React + Vite frontend for the add-outing flow and outing detail): not started**. W1a is done.
+Current milestone: **W2 (Home, group hub and running balances): not started**. W1 (W1a and W1b) is done.
 
 ## Known limitations (document, do not fix)
 

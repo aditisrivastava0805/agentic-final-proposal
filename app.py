@@ -13,13 +13,14 @@ import json
 from datetime import date as Date
 from pathlib import Path
 
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, request, send_from_directory
 
 import split
 import store
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "tests" / "fixtures"   # decision 64: samples are the hand-checked fixtures
+DIST = ROOT / "frontend" / "dist"        # the built React app (decision 46)
 MAX_MEMBERS = split.MAX_PEOPLE           # a group settles up as one event (decision 50)
 
 OUTING_KEYS = {"title", "receipts"}
@@ -28,6 +29,9 @@ ITEMIZED_KEYS = {"label", "payer_id", "kind", "items", "tax_cents", "tip_cents"}
 EVEN_KEYS = {"label", "payer_id", "kind", "total_cents", "split_evenly_among"}
 RECEIPT_OPTIONAL = {"printed_total_cents"}
 ITEM_KEYS = {"name", "price_cents", "shared_by"}
+TOTAL_ITEMIZED_KEYS = {"kind", "items", "tax_cents", "tip_cents"}
+TOTAL_EVEN_KEYS = {"kind", "total_cents"}
+TOTAL_ITEM_KEYS = {"name", "price_cents"}
 
 
 class ApiError(Exception):
@@ -37,8 +41,9 @@ class ApiError(Exception):
         self.status = status
 
 
-def create_app(db_path):
-    app = Flask(__name__)
+def create_app(db_path, dist_dir=DIST):
+    dist_dir = Path(dist_dir)
+    app = Flask(__name__, static_folder=None)
     app.json.sort_keys = False
     store.init_db(db_path)
 
@@ -182,6 +187,32 @@ def create_app(db_path):
     def get_outing(outing_id):
         return jsonify(saved_outing_view(db(), outing_id))
 
+    @app.post("/api/receipt-total")
+    def receipt_total():
+        """One receipt's total before anyone is tapped (decision 66). Step 3
+        checks it against the printed total; preview needs sharers, this doesn't."""
+        receipt, printed = checked_amounts(json_body())
+        computed = split.receipt_total(receipt)
+        return jsonify({"computed_total_cents": computed,
+                        "printed_total_cents": printed,
+                        "matches_printed": None if printed is None else printed == computed})
+
+    # --- the built frontend --------------------------------------------------
+
+    @app.get("/")
+    @app.get("/<path:path>")
+    def frontend(path=""):
+        """Serve frontend/dist. Any page path gets index.html, so refreshing
+        /outings/3 loads the app and React Router shows the right page."""
+        if path == "api" or path.startswith("api/"):
+            raise ApiError("Not found", 404)
+        if not (dist_dir / "index.html").is_file():
+            return ("Frontend not built: run `npm install && npm run build` in frontend/",
+                    503, {"Content-Type": "text/plain; charset=utf-8"})
+        if path and (dist_dir / path).is_file():
+            return send_from_directory(dist_dir, path)
+        return send_from_directory(dist_dir, "index.html")
+
     return app
 
 
@@ -280,9 +311,7 @@ def checked_outing(conn, group_id, body):
             raise ApiError(f'{where}: kind must be "itemized" or "even"')
         check_keys(raw, ITEMIZED_KEYS if kind == "itemized" else EVEN_KEYS,
                    RECEIPT_OPTIONAL, where)
-        printed = raw.get("printed_total_cents")
-        if printed is not None and not (split.is_cents(printed) and printed > 0):
-            raise ApiError(f"{where}: printed_total_cents must be a positive integer or null")
+        printed = printed_total(raw, where)
         receipt = {"label": text(raw["label"], f"{where} label"),
                    "payer_id": member(raw["payer_id"], f"{where} payer"),
                    "kind": kind, "printed_total_cents": printed}
@@ -309,6 +338,46 @@ def checked_outing(conn, group_id, body):
     except split.InvalidEvent as error:
         raise ApiError(str(error))
     return outing, members
+
+
+def printed_total(raw, where):
+    printed = raw.get("printed_total_cents")
+    if printed is not None and not (split.is_cents(printed) and printed > 0):
+        raise ApiError(f"{where}: printed_total_cents must be a positive integer or null")
+    return printed
+
+
+def checked_amounts(body):
+    """Check a receipt's amounts only (no payer, no sharers) and return it in
+    split.py's format plus the printed total.
+
+    split.validate needs a payer and sharers, so one placeholder person stands
+    in for all of them. It only lets the engine check the amounts; with one
+    person, no share is computed from it.
+    """
+    kind = body.get("kind")
+    if kind not in ("itemized", "even"):
+        raise ApiError('kind must be "itemized" or "even"')
+    check_keys(body, TOTAL_ITEMIZED_KEYS if kind == "itemized" else TOTAL_EVEN_KEYS,
+               RECEIPT_OPTIONAL, "receipt")
+    printed = printed_total(body, "receipt")
+    who = ["?"]
+    receipt = {"id": "R", "payer": who[0]}
+    if kind == "even":
+        receipt.update(total_cents=body["total_cents"], split_evenly_among=who)
+    else:
+        if not isinstance(body["items"], list):
+            raise ApiError("receipt: items must be a list")
+        items = []
+        for i, item in enumerate(body["items"], start=1):
+            check_keys(item, TOTAL_ITEM_KEYS, set(), f"receipt item {i}")
+            items.append({**item, "shared_by": who})
+        receipt.update(items=items, tax_cents=body["tax_cents"], tip_cents=body["tip_cents"])
+    try:
+        split.validate({"receipts": [receipt]})
+    except split.InvalidEvent as error:
+        raise ApiError(str(error).replace("receipt 'R'", "receipt"))
+    return receipt, printed
 
 
 def draft_receipt_ids(outing):

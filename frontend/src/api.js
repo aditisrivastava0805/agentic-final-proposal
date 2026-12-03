@@ -1,0 +1,48 @@
+// One small wrapper around fetch. The API answers errors as {"error": "..."};
+// that message is what the page shows.
+
+import { useCallback, useEffect, useState } from "react";
+
+export async function api(path, { method = "GET", body, signal } = {}) {
+  let response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      signal,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("We couldn't reach the app. Check that it's running, then try again.");
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // not JSON: fall through to the status check
+  }
+  if (!response.ok) throw new Error(data?.error ?? `Something went wrong (error ${response.status}).`);
+  return data;
+}
+
+/** GET a path; returns { data, error, loading, reload }. A null path waits. */
+export function useApi(path) {
+  const [state, setState] = useState({ data: null, error: null, loading: path !== null });
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useEffect(() => {
+    if (path === null) return undefined;
+    const controller = new AbortController();
+    setState((s) => ({ ...s, error: null, loading: true }));
+    api(path, { signal: controller.signal })
+      .then((data) => setState({ data, error: null, loading: false }))
+      .catch((error) => {
+        if (error.name !== "AbortError") setState({ data: null, error: error.message, loading: false });
+      });
+    return () => controller.abort();
+  }, [path, attempt]);
+
+  return { ...state, reload };
+}

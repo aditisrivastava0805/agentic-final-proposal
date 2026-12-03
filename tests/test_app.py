@@ -449,3 +449,107 @@ def test_sample_errors(client):
     assert client.get("/api/samples/sushi_dinner").status_code == 400
     assert client.get(f"/api/samples/nope?group_id={gid}").status_code == 404
     assert client.get(f"/api/samples/sushi_dinner?group_id=999").status_code == 404
+
+
+# --- receipt total before anyone is tapped (decision 66) ------------------------------
+
+def amounts_only(r, printed=None):
+    """A fixture receipt as step 3 sends it: amounts, no payer or sharers."""
+    if "items" in r:
+        body = {"kind": "itemized", "tax_cents": r["tax_cents"], "tip_cents": r["tip_cents"],
+                "items": [{"name": i["name"], "price_cents": i["price_cents"]} for i in r["items"]]}
+    else:
+        body = {"kind": "even", "total_cents": r["total_cents"]}
+    if printed is not None:
+        body["printed_total_cents"] = printed
+    return body
+
+
+def test_receipt_total_of_sushi_matches_printed(client):
+    receipt = load_fixture("sushi_dinner")["input"]["receipts"][0]
+    response = client.post("/api/receipt-total", json=amounts_only(receipt, SUSHI_PRINTED_TOTAL))
+    assert response.status_code == 200
+    assert response.get_json() == {"computed_total_cents": SUSHI_PRINTED_TOTAL,
+                                   "printed_total_cents": SUSHI_PRINTED_TOTAL,
+                                   "matches_printed": True}
+
+
+def test_receipt_total_mismatch_and_no_printed_total(client):
+    receipt = load_fixture("sushi_dinner")["input"]["receipts"][0]
+    off = client.post("/api/receipt-total", json=amounts_only(receipt, SUSHI_PRINTED_TOTAL + 1))
+    assert off.get_json()["matches_printed"] is False
+    none = client.post("/api/receipt-total", json=amounts_only(receipt))
+    assert none.get_json()["matches_printed"] is None
+    assert none.get_json()["computed_total_cents"] == SUSHI_PRINTED_TOTAL
+
+
+@pytest.mark.parametrize("key", sorted(FIXTURE_GROUPS))
+def test_receipt_total_agrees_with_saved_outing(client, key):
+    view = post_fixture(client, key).get_json()
+    for r, saved in zip(load_fixture(key)["input"]["receipts"], view["receipts"]):
+        response = client.post("/api/receipt-total", json=amounts_only(r))
+        assert response.get_json()["computed_total_cents"] == saved["computed_total_cents"]
+
+
+@pytest.mark.parametrize("body, message", [
+    ({"kind": "itemized", "items": [{"name": "Tea", "price_cents": 1.5}],
+      "tax_cents": 0, "tip_cents": 0}, "receipt item 1: price_cents must be an integer"),
+    ({"kind": "itemized", "items": [{"name": "Tea", "price_cents": True}],
+      "tax_cents": 0, "tip_cents": 0}, "receipt item 1: price_cents must be an integer"),
+    ({"kind": "itemized", "items": [], "tax_cents": 0, "tip_cents": 0},
+     "receipt: items must be a non-empty list"),
+    ({"kind": "itemized", "items": [{"name": "Coupon", "price_cents": -500}],
+      "tax_cents": 0, "tip_cents": 0}, "receipt: item subtotal must be positive"),
+    ({"kind": "itemized", "items": [{"name": "Tea", "price_cents": 500, "shared_by": [1]}],
+      "tax_cents": 0, "tip_cents": 0}, "receipt item 1: unknown shared_by"),
+    ({"kind": "even", "total_cents": 0}, "receipt: total_cents must be a positive integer"),
+    ({"kind": "even", "total_cents": 500, "printed_total_cents": "5.00"},
+     "receipt: printed_total_cents must be a positive integer or null"),
+    ({"kind": "even"}, "receipt: missing total_cents"),
+    ({"kind": "split"}, 'kind must be "itemized" or "even"'),
+])
+def test_receipt_total_rejects_bad_amounts(client, body, message):
+    response = client.post("/api/receipt-total", json=body)
+    assert response.status_code == 400
+    assert response.get_json() == {"error": message}
+
+
+# --- serving the built frontend (decision 46) ---------------------------------------
+
+@pytest.fixture
+def dist(tmp_path):
+    folder = tmp_path / "dist"
+    (folder / "assets").mkdir(parents=True)
+    (folder / "index.html").write_text("<!doctype html><div id=root></div>")
+    (folder / "assets" / "app.js").write_text("console.log('hi')")
+    return folder
+
+
+def test_frontend_index_and_deep_link_refresh(db_path, dist):
+    client = app_module.create_app(db_path, dist_dir=dist).test_client()
+    for path in ("/", "/outings/new", "/outings/3"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b"<div id=root>" in response.data
+
+
+def test_frontend_static_asset(db_path, dist):
+    client = app_module.create_app(db_path, dist_dir=dist).test_client()
+    response = client.get("/assets/app.js")
+    assert response.status_code == 200
+    assert response.data == b"console.log('hi')"
+
+
+def test_unknown_api_path_stays_json_404_with_frontend(db_path, dist):
+    client = app_module.create_app(db_path, dist_dir=dist).test_client()
+    for path in ("/api", "/api/nope", "/api/outings/abc"):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.get_json() == {"error": "Not found"}
+
+
+def test_frontend_not_built_says_how_to_build(db_path, tmp_path):
+    client = app_module.create_app(db_path, dist_dir=tmp_path / "missing").test_client()
+    response = client.get("/")
+    assert response.status_code == 503
+    assert b"npm run build" in response.data

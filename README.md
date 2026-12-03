@@ -45,6 +45,27 @@ round; it picks a free port if 8765 is busy). It refreshes every 2 seconds and m
 repeated payer -> payee pairs `DUPLICATE`. See [DEMO.md](DEMO.md) for a step-by-step
 walkthrough.
 
+## Web app (phase 2, in progress)
+
+```
+.venv/bin/python app.py            # http://127.0.0.1:8000, data in data/app.db
+.venv/bin/python app.py --reset    # delete and reseed the demo data first
+```
+
+Flask serves the built frontend from `frontend/dist`, which is committed, so running
+the app needs no Node. To open it from a phone on the same network, add
+`--host 0.0.0.0` and visit `http://<your computer's LAN IP>:8000`.
+
+Working on the frontend needs Node 24 and npm:
+
+```
+cd frontend
+npm install
+npm run dev     # http://localhost:5173, reloads on save; /api goes to Flask on 8000
+npm test        # vitest: dollar parsing, formatting, request bodies, client keys
+npm run build   # rewrite frontend/dist; commit it with the source change
+```
+
 ## Components
 
 - `split.py`: split engine. Pure function from event file to payments: exact shares

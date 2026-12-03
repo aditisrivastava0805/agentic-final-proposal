@@ -53,7 +53,7 @@ Rules:
 - **Person chip (who had what):** avatar + name in a pill. Unselected: white with border. Selected: teal-soft fill, teal border, a check mark. Tapping toggles with a quick scale animation.
 - **Balance badge:** pill with sign and amount: green-soft background and green text for owed, red-orange for owe, gray for settled ("All square").
 - **Status badge:** Pending (pending colors), Sending (pending colors with a pulsing dot), Delivered (green with a check), Failed (error colors).
-- **Step header (add-outing flow):** "Step 2 of 6" plus a thin teal progress bar; Back and Next pinned to the bottom on mobile.
+- **Step header (add-outing flow):** "Step 2 of 5" plus a thin teal progress bar; Back and Next pinned to the bottom on mobile.
 - **Empty states:** a friendly line and one clear action, e.g. "No outings yet. Add your first one!" with a small emoji or illustration.
 - **Toasts:** bottom of screen, white card, auto-dismiss after 3 seconds.
 
