@@ -223,3 +223,48 @@ at the start of each round. 17 new tests in `tests/test_inbox.py`; 121 pass.
 `/inbox` every 0.3 s while holding an idle connection open, during a full
 `demo.sh` run. Round 1 ended with 6 rows, no duplicates, Dedup ON; round 2 with 7,
 Drew -> Alex #3 and #4 marked DUPLICATE, Dedup OFF. No runner timeouts.
+
+## 2026-12-02: W1a, Flask API, app.db, seed data, API tests (`6733b5f`)
+
+**Built:** the first half of milestone W1, the app's backend. `app.py` is a Flask JSON
+API: people, groups, inviting members, sample receipts read from the hand-checked
+fixtures, and outings with itemized or even-split receipts (preview without saving,
+save, detail). `store.py` holds the `data/app.db` schema, seed data (12 people covering
+every fixture name; Sushi crew, Weekend trip and Pizza night; no outings) and the
+mapping from a saved outing to `split.py`'s event format. The app never splits, rounds
+or settles: every share, balance and payment comes from `split.py`, and shares are
+recomputed on each read rather than stored. `split.py`, `runner.py` and `service.py`
+are unchanged. 59 new tests; 180 pass.
+
+**Results:** all four fixtures entered through the API give exactly their expected
+shares and payments. Sushi with its printed total of 13166 ($131.66) matches. Smoke test
+on the real server: 5 simultaneous Saves with one key gave one 201, four 200s and one
+outing.
+
+**My decisions:**
+- Confirmed decisions 47 (app storage) and 53 (receipt-total check warns, doesn't
+  block).
+- Approved D1-D10 as decisions 56-65: `data/` folder, port 8000, seed on first start
+  plus `--reset`, a `client_key` on Save outing, dollar parsing in JS tested with
+  vitest (API takes integer cents only), breakdown without per-item cents, one receipt
+  per pass in the flow, title plus optional date, samples read from `tests/fixtures`,
+  "Save outing" instead of Approve.
+- Per-outing payments are never shown as what will be sent, since settle-up nets
+  across outings (decision 49). The API names them `payments_if_settled_alone`.
+- Corrected the sushi printed total in the plan: 13166, not 16166.
+- The same `client_key` with a different body is rejected with 422 and changes
+  nothing, matching decision 3. Bodies are compared as canonical JSON, including the
+  group, so reordered keys still count as a repeat.
+- Kept `paid_cents` and `total_cents`; reworded the app invariant: no splitting,
+  rounding or settlement outside `split.py`; adding up whole-cent amounts it already
+  produced is allowed.
+
+**Design notes:** tables are SQLite `STRICT`, so a float or string can't be stored as
+cents even if the app let one through. An outing and all its receipts are written in
+one transaction. The `client_key` check and insert run under `BEGIN IMMEDIATE`, so two
+copies of one Save can't both see "no outing yet".
+
+**Bugs:** none in the code. In a test, the first "negative person subtotal" case used a
+-1800 discount, which still left Casey's subtotal positive; changed to -5000 before the
+first run. A mutation check (dropping the tip from the event mapping) failed 9 tests,
+confirming the fixture tests catch a wrong mapping.
