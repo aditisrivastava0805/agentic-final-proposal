@@ -436,3 +436,59 @@ replace, so a runner reading it never sees half a file.
   display rule to "same idempotency key" in `service.py` and `demo.sh` (`2b9b5e5`).
   No existing inbox test needed changing (their duplicates already shared a key); one
   test added for the same pair under a new key. Full suite and `demo.sh` pass.
+
+## 2026-12-02: W3b, Approve screen, settle-up status, Resume; W3 done (`d2270df`)
+
+**Built:** the frontend half of W3, which completes the milestone. An Approve screen
+(`/groups/:id/settle-up`) lists the requests that will be sent and the outings they
+lock, with the "crash on payment K" chips in `--demo`. A status page
+(`/settle-ups/:id`) polls once a second while sending and shows each request as
+Pending, Sending, Not confirmed or Delivered, with Resume, "Open the inbox", a link
+per delivered request, and the runner's log in demo mode. The hub shows an unfinished
+settle-up as its own card, "All square" only when nothing is open or still sending,
+"Being settled" / "Settled" badges and past settle-ups. Outing detail and Home follow
+the same states (Home needed one API field, `unfinished_settle_up_id`). JavaScript
+still does no money math. 7 new vitest cases (97 total), 1 new pytest assertion set
+(234 total).
+
+**Results:** a headless-Chrome walk-through on the real app with `--demo` and your
+two-outing fixture: a same-tick double-click on Approve made one settle-up; the crash on
+payment 3 showed Delivered, Delivered, Not confirmed, Pending x3; the hub didn't say
+"All square" while stopped; Resume delivered all 6; the inbox showed 6 requests and no
+DUPLICATE; hub, Home and outing detail then said settled. No horizontal scroll at
+375px; the only console error was the deliberate visit to a missing settle-up.
+
+**My decisions:**
+- Approved W3b. A settled outing's breakdown still says "Blair owes $28.53"; reworded
+  in W4.
+- Added a monospace token for the run log, system fonts only (`--font-mono`), recorded
+  in DESIGN.md and `tokens.css`. The agent first set it at 13px, outside the type
+  scale, and moved it to the small size (14px) before committing.
+- Duplicate mark now compares idempotency keys (`2b9b5e5`, see W3a).
+
+**Bug: a double-click could send two Approves with different keys.**
+- *Symptom:* two clicks on "Approve and send" in the same tick sent two POSTs with
+  different `client_key`s. Reproduced afterwards with the old code rebuilt in a scratch
+  folder: `[["d24f5904", 409], ["bc80a339", 201]]`. The server still made one
+  settle-up, but only because of the one-unfinished-per-group rule (decision 82); the
+  second request was refused with 409 "already in progress", which the page would show
+  as an error. The key (decision 51) was meant to stop this on its own and didn't.
+- *How the cause was found:* by reading the click handler while writing it, before any
+  run. The key and the "already submitting" flag were React state. A click handler
+  sees the state from the last render, and React re-renders between clicks, not
+  inside one tick. So the second click still saw "no key yet, not submitting", made a
+  fresh key, and sent again.
+- *Fix:* the key and the in-flight flag live in refs (`useRef`), which change
+  immediately, so the second click sees the first click's key and returns early. A
+  retry after an error still reuses the key for the same body (`keyForBody`), and a
+  changed body (reloaded outings, a different demo crash) gets a new one, so it is
+  never refused with 422.
+- *Check:* the same reproduction with the fixed build sends one POST (`201`). Vitest
+  covers `keyForBody` (same body keeps its key, a different body gets a new one).
+
+**Other bugs:**
+- Found in the first screenshot pass: while a settle-up was stopped, the hub had two
+  primary buttons ("Add an outing" and "Resume"); DESIGN.md allows one per screen. The
+  hub's Resume link is now secondary; the status page keeps the primary one.
+- Past settle-ups showed `completed_at`'s UTC date (Dec 3 while it was Dec 2 locally).
+  Now formatted in local time.
