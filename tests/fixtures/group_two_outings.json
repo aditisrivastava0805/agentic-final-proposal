@@ -1,0 +1,155 @@
+{
+  "description": "Group fixture for W2, names scrubbed. Two outings in the Sushi crew group with different payers: the real sushi bill (Alex paid $131.66) and late-night tacos (Casey paid $36.00, split evenly by Alex, Casey and Drew). Balances net across both outings: Casey's $31.16 sushi share and the $24.00 Alex and Drew owe her for tacos cancel down to Casey paying Alex $7.16. Settling separately would take 8 payments; netted, it takes 6.",
+  "outings": [
+    {
+      "title": "Sushi night",
+      "receipts": [
+        {
+          "id": "sushi",
+          "payer": "Alex",
+          "items": [
+            {
+              "name": "tofu tempura roll",
+              "price_cents": 700,
+              "shared_by": [
+                "Drew"
+              ]
+            },
+            {
+              "name": "spicy tuna roll",
+              "price_cents": 800,
+              "shared_by": [
+                "Blair"
+              ]
+            },
+            {
+              "name": "crab puffs",
+              "price_cents": 700,
+              "shared_by": [
+                "Blair"
+              ]
+            },
+            {
+              "name": "2 tofu tempura rolls",
+              "price_cents": 1400,
+              "shared_by": [
+                "Emery",
+                "Finley"
+              ]
+            },
+            {
+              "name": "fruit sake set x2",
+              "price_cents": 4000,
+              "shared_by": [
+                "Alex",
+                "Blair",
+                "Casey",
+                "Emery",
+                "Finley",
+                "Gray"
+              ]
+            },
+            {
+              "name": "tofu tempura roll",
+              "price_cents": 700,
+              "shared_by": [
+                "Gray"
+              ]
+            },
+            {
+              "name": "hottie girl roll",
+              "price_cents": 1700,
+              "shared_by": [
+                "Casey"
+              ]
+            },
+            {
+              "name": "hook em horn roll",
+              "price_cents": 1700,
+              "shared_by": [
+                "Casey"
+              ]
+            },
+            {
+              "name": "BOGO discount",
+              "price_cents": -1700,
+              "shared_by": [
+                "Casey"
+              ]
+            }
+          ],
+          "tax_cents": 826,
+          "tip_cents": 2340
+        }
+      ]
+    },
+    {
+      "title": "Late-night tacos",
+      "receipts": [
+        {
+          "id": "tacos",
+          "payer": "Casey",
+          "total_cents": 3600,
+          "split_evenly_among": [
+            "Alex",
+            "Casey",
+            "Drew"
+          ]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "shares_cents": {
+      "Alex": 2078,
+      "Blair": 2853,
+      "Casey": 4316,
+      "Drew": 2122,
+      "Emery": 1799,
+      "Finley": 1799,
+      "Gray": 1799
+    },
+    "balances_cents": {
+      "Alex": 11088,
+      "Blair": -2853,
+      "Casey": -716,
+      "Drew": -2122,
+      "Emery": -1799,
+      "Finley": -1799,
+      "Gray": -1799
+    },
+    "payments": [
+      {
+        "payer": "Blair",
+        "payee": "Alex",
+        "amount_cents": 2853
+      },
+      {
+        "payer": "Casey",
+        "payee": "Alex",
+        "amount_cents": 716
+      },
+      {
+        "payer": "Drew",
+        "payee": "Alex",
+        "amount_cents": 2122
+      },
+      {
+        "payer": "Emery",
+        "payee": "Alex",
+        "amount_cents": 1799
+      },
+      {
+        "payer": "Finley",
+        "payee": "Alex",
+        "amount_cents": 1799
+      },
+      {
+        "payer": "Gray",
+        "payee": "Alex",
+        "amount_cents": 1799
+      }
+    ],
+    "payments_if_settled_separately_count": 8
+  }
+}
