@@ -340,3 +340,32 @@ button, input { font: inherit; color: inherit; }
 /* Everyone / Clear under each item in step 4 */
 .quick-pick { display: flex; gap: var(--space-2); }
 .quick-pick .btn-text { padding: 0 var(--space-2); }
+
+/* --- W2: "Viewing as", Home cards, group hub -------------------------------- */
+
+.viewer { position: relative; flex: none; }
+.viewer-button {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: 0 var(--space-2);
+  background: none; border: none; border-radius: var(--radius-pill); cursor: pointer;
+}
+.viewer-button:hover { background: var(--color-primary-soft); }
+.viewer-name { font-weight: 700; }
+.viewer-menu {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 10;
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  box-shadow: var(--shadow-raised);
+}
+
+.card-link { color: inherit; text-decoration: none; }
+.card-link:hover { border-color: var(--color-primary); }
+
+.big-balance { display: flex; flex-direction: column; }
+.text-owed { color: var(--color-owed); }
+.text-owe { color: var(--color-owe); }
+
+.balance-who { display: flex; flex-direction: column; }
+
+@media (max-width: 479px) {
+  .viewer-label { display: none; }
+}

@@ -22,7 +22,10 @@ export default function OutingDetail() {
     navigate(location.pathname, { replace: true, state: null });
   }, [navigate, location.pathname]);
 
-  const back = <Link className="back-link" to="/">← All outings</Link>;
+  const group = outing.data?.group;
+  const back = group
+    ? <Link className="back-link" to={`/groups/${group.id}`}>← {group.name}</Link>
+    : <Link className="back-link" to="/">← Your groups</Link>;
 
   if (outing.loading) return <div className="stack">{back}<Loading label="Loading the outing…" /></div>;
   if (outing.error) {
@@ -33,7 +36,7 @@ export default function OutingDetail() {
         {missing ? (
           <Card>
             <EmptyState emoji="🧾" text="We couldn't find that outing.">
-              <Button onClick={() => navigate("/")}>See all outings</Button>
+              <Button onClick={() => navigate("/")}>See your groups</Button>
             </EmptyState>
           </Card>
         ) : (
@@ -57,7 +60,7 @@ export default function OutingDetail() {
         </div>
       </header>
 
-      <NextStep />
+      <NextStep groupId={o.group.id} />
 
       <h2 className="heading section-title">{many ? "Receipts" : "Receipt"}</h2>
       {o.receipts.map((r, i) => <ReceiptSummary key={i} receipt={r} />)}
@@ -70,19 +73,17 @@ export default function OutingDetail() {
   );
 }
 
-/** Decision 73: the flow doesn't dead-end at Save. Settle-up arrives in W2/W3. */
-function NextStep() {
+/** Decision 73: the flow doesn't dead-end at Save. The group hub shows the
+ *  netted balances; sending (Settle up) arrives in W3. */
+function NextStep({ groupId }) {
   return (
-    <Card className="next-step" aria-disabled="true">
-      <div className="row-between">
-        <h2 className="heading">Next: settle up with the group</h2>
-        <span className="badge badge-soon">Coming soon</span>
-      </div>
+    <Card className="next-step">
+      <h2 className="heading">Next: settle up with the group</h2>
       <p className="muted">
         Settling up nets this outing with the group's other outings, so everyone sends the
         fewest payments.
       </p>
-      <Button variant="secondary" disabled>Settle up</Button>
+      <Link className="btn btn-secondary" to={`/groups/${groupId}`}>See group balances</Link>
     </Card>
   );
 }

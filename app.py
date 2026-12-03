@@ -99,6 +99,27 @@ def create_app(db_path, dist_dir=DIST):
     def group(group_id):
         return jsonify(group_detail(db(), group_id))
 
+    @app.get("/api/groups/<int:group_id>/balances")
+    def balances(group_id):
+        return jsonify(group_balances(db(), group_id))
+
+    @app.get("/api/people/<int:person_id>/groups")
+    def person_groups(person_id):
+        """Home (decision 77): the viewer's groups, each with their net balance."""
+        conn = db()
+        if not store.existing_person_ids(conn, [person_id]):
+            raise ApiError("No such person", 404)
+        result = []
+        for g in store.groups_for_person(conn, person_id):
+            view = group_balances(conn, g["id"])
+            mine = next(p for p in view["people"] if p["id"] == person_id)
+            result.append({"id": g["id"], "name": g["name"],
+                           "members": store.group_members(conn, g["id"]),
+                           "outing_count": g["outing_count"],
+                           "unsettled_outing_count": view["unsettled_outing_count"],
+                           "balance_cents": mine["balance_cents"]})
+        return jsonify(result)
+
     @app.post("/api/groups/<int:group_id>/members")
     def invite(group_id):
         body = json_body()
@@ -394,6 +415,54 @@ def group_detail(conn, group_id):
         view = saved_outing_view(conn, outing_id)
         outings.append({key: view[key] for key in ("id", "title", "date", "total_cents")})
     return {**group, "members": store.group_members(conn, group_id), "outings": outings}
+
+
+def group_balances(conn, group_id):
+    """Running balances across a group's unsettled outings (decisions 49, 50).
+
+    All unsettled outings become one split.py event, the same event a W3
+    settle-up hands the runner, so the preview is exactly what would be sent.
+    Rounding therefore happens once across the group: a group share can be 1
+    cent off the sum of the outings' own shares (decision 16).
+    """
+    group = require_group(conn, group_id)
+    members = store.group_members(conn, group_id)
+    names = {p["id"]: p["name"] for p in store.list_people(conn)}
+    ids = {name: pid for pid, name in names.items()}
+    receipts, separately = [], 0
+    outing_ids = store.unsettled_outing_ids(conn, group_id)
+    for outing_id in outing_ids:
+        outing = store.load_outing(conn, outing_id)
+        receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
+        event = store.outing_event(outing, names, receipt_ids)
+        receipts.extend(event["receipts"])
+        # Counting payments, not money math: how many requests settling each
+        # outing on its own would take, to compare with the netted list.
+        separately += len(split.settle(split.balances(event, split.compute_shares(event))))
+
+    shares, balances, payments, paid = {}, {}, [], {}
+    if receipts:  # split.py needs at least one receipt
+        event = {"receipts": receipts}
+        shares = split.compute_shares(event)
+        balances = split.balances(event, shares)
+        payments = split.settle(balances)
+        for r in receipts:
+            paid[r["payer"]] = paid.get(r["payer"], 0) + split.receipt_total(r)
+
+    # Every member is listed; someone in no unsettled outing is all zeros.
+    # Anyone in an outing is always a member (outings only accept members).
+    people = sorted({m["name"] for m in members} | set(shares))
+    return {
+        "group": group,
+        "unsettled_outing_count": len(outing_ids),
+        "people": [{"id": ids[name], "name": name, "share_cents": shares.get(name, 0),
+                    "paid_cents": paid.get(name, 0), "balance_cents": balances.get(name, 0)}
+                   for name in people],
+        "payments": [{"payer": {"id": ids[payer], "name": payer},
+                      "payee": {"id": ids[payee], "name": payee}, "amount_cents": amount}
+                     for payer, payee, amount in payments],
+        "payments_if_settled_separately_count": separately,
+    }
 
 
 def saved_outing_view(conn, outing_id):

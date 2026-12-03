@@ -201,6 +201,22 @@ def list_groups(conn):
     return [dict(row) for row in rows]
 
 
+def groups_for_person(conn, person_id):
+    """The groups person_id belongs to, in the same order as list_groups."""
+    return [g for g in list_groups(conn)
+            if conn.execute("SELECT 1 FROM memberships WHERE group_id = ? AND person_id = ?",
+                            (g["id"], person_id)).fetchone()]
+
+
+def unsettled_outing_ids(conn, group_id):
+    """The outings a group's balances and settle-up cover (decision 49).
+
+    Settle-ups don't exist until W3, so in W2 every outing is unsettled. W3
+    adds the "not part of a settle-up" filter here, in one place.
+    """
+    return group_outing_ids(conn, group_id)
+
+
 def group_outing_ids(conn, group_id):
     rows = conn.execute(
         "SELECT id FROM outings WHERE group_id = ? ORDER BY date IS NULL, date, id",

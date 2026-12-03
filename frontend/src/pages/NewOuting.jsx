@@ -3,6 +3,7 @@
 // review lists every receipt (decision 62).
 
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useApi } from "../api.js";
 import { newDraft } from "../draft.js";
 import StepGroup from "./steps/StepGroup.jsx";
@@ -14,7 +15,12 @@ import StepReview from "./steps/StepReview.jsx";
 const STEPS = [null, StepGroup, StepReceipt, StepResults, StepWhoHad, StepReview];
 
 export default function NewOuting() {
-  const [draft, setDraft] = useState(newDraft);
+  // "Add an outing" on a group hub opens the flow with that group picked.
+  const location = useLocation();
+  const [draft, setDraft] = useState(() => {
+    const groupId = location.state?.groupId;
+    return { ...newDraft(), groupId: Number.isInteger(groupId) ? groupId : null };
+  });
   const [step, setStep] = useState(1);
   const group = useApi(draft.groupId === null ? null : `/groups/${draft.groupId}`);
 

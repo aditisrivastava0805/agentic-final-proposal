@@ -220,8 +220,8 @@ App (phase 2):
   `--no-dedup` gives 2.
 - **Owner-written fixtures** are the source of truth for money. Engine tests check
   against them. For phase 2, the owner writes a hand-worked group fixture (two or more
-  outings, different payers) with the expected balances and payments; the app must
-  match it exactly.
+  outings, different payers; `tests/fixtures/groups/group_two_outings.json`) with the
+  expected balances and payments; the app must match it exactly.
 - Entering `tests/fixtures/sushi_dinner.json` through the app API must give exactly its
   expected shares.
 - A double-submitted Approve / Settle up creates one settle-up and one set of requests.
@@ -283,7 +283,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 47 | App storage | `app.db`, separate from runner and service databases. Each settle-up gets its own runner database file, recorded in `app.db` | APPROVED |
 | 48 | Identity | "Viewing as" person picker, remembered in the browser; not authentication. Seeded demo accounts | APPROVED |
 | 49 | Group balances | Recalculated across all of a group's unsettled outings whenever one is added or changed, so only the net is owed | APPROVED |
-| 50 | Settle-up execution | Settle up writes one event file combining all unsettled outings' receipts (receipt ids prefixed by outing id) and starts `runner.py --event` on it as a subprocess. The engine nets everything and computes the fewest payments; the 10-person cap applies per group | PROVISIONAL |
+| 50 | Settle-up execution | Settle up writes one event file combining all unsettled outings' receipts (receipt ids prefixed by outing id) and starts `runner.py --event` on it as a subprocess. The engine nets everything and computes the fewest payments; the 10-person cap applies per group. The group hub's balances and preview come from the same combined event, so they are exactly what would be sent; rounding happens once across the group, so a group share can be 1 cent off the sum of the outings' own shares, and the hub says so | APPROVED |
 | 51 | Submission safety | The frontend creates a key when the review screen opens and sends it with Approve / Settle up. `app.db` stores settle-ups unique by that key; a repeat returns the existing settle-up instead of starting another | PROVISIONAL |
 | 52 | Locking | Outings included in a settle-up become read-only. Editing them is refused | PROVISIONAL |
 | 53 | Receipt-total check | The flow asks for the receipt's printed total and warns when items + tax + tip don't match it. It warns; it doesn't block. The API stores `printed_total_cents` (nullable) and returns `matches_printed` true/false/null | APPROVED |
@@ -309,6 +309,9 @@ Status is `PROVISIONAL` until the owner confirms.
 | 73 | After Save | Outing detail shows a "Next: settle up with the group" card, disabled and labeled "coming soon" until W2/W3 | APPROVED |
 | 74 | Target screen width | Laptop/desktop, where the demo runs. Phone width must stay usable; phone-specific polish is S8, after the demo | APPROVED |
 | 75 | Quick picks in step 4 | Each item (and an even split) has "Everyone" (selects every group member) and "Clear" | APPROVED |
+| 76 | Group fixtures | Live in `tests/fixtures/groups/`, since phase 1 tests and `/api/samples` read every `tests/fixtures/*.json` as one event | APPROVED |
+| 77 | "Viewing as" behavior | First visit asks "Who are you?"; the choice is kept in `localStorage` (guarded; a failed read asks again) and changed from the top bar. Home lists only the viewer's groups; group hub URLs open for anyone. Balances say "you" for the viewer, names for others | APPROVED |
+| 78 | Hub payment count | `GET /api/groups/<id>/balances` also returns `payments_if_settled_separately_count` (sum of each outing's own payment count), so the hub can say "6 payments instead of 8" | APPROVED |
 
 ## Milestones
 
@@ -356,7 +359,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W2 (Home, group hub and running balances): not started**. W1 (W1a and W1b) is done.
+Current milestone: **W3 (Approve, settle up, live status, resume, submission safety): not started**. W1 and W2 are done.
 
 ## Known limitations (document, do not fix)
 
@@ -372,4 +375,3 @@ Current milestone: **W2 (Home, group hub and running balances): not started**. W
   supported until S2.
 - "Viewing as" is not authentication: anyone can pick any name.
 - The inbox's duplicate mark compares payer->payee pairs. If one service database were
-  reused for two runs, legitimate repeats would be marked too.
