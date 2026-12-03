@@ -268,3 +268,66 @@ copies of one Save can't both see "no outing yet".
 -1800 discount, which still left Casey's subtotal positive; changed to -5000 before the
 first run. A mutation check (dropping the tip from the event mapping) failed 9 tests,
 confirming the fixture tests catch a wrong mapping.
+
+## 2026-12-02: W1b, React frontend for the add-outing flow (`fccd3a6`)
+
+**Built:** the second half of W1. A React + Vite app in `frontend/` (plain CSS using
+only `tokens.css`, Plus Jakarta Sans bundled, no CDN). It has a temporary start page
+listing each group's outings, the five-step add-outing flow (group, receipt, results,
+who had what, review + Save outing), and outing detail. Flask serves the built files
+from `frontend/dist`, which is committed so the app runs without Node; any page path
+falls back to `index.html` so a refresh works, and unknown `/api` paths stay JSON 404s.
+New endpoint `POST /api/receipt-total` gives step 3 the receipt's total from
+`split.receipt_total` before anyone is tapped. JavaScript never adds, splits or rounds
+money: it parses typed dollars to cents with string operations, formats cents, and shows
+what the API returned. 19 new pytest cases (199 total) and 71 vitest cases.
+
+**Results:** a headless-Chrome walk-through of the sushi fixture (import, printed-total
+mismatch then match, untap and retap an item, review, Save) shows exactly the fixture's
+shares on review: Alex $8.78, Blair $28.53, Casey $31.16, Drew $9.22, Emery, Finley and
+Gray $17.99. No page errors, no horizontal scroll at 375px or 1280px.
+
+**My decisions (66-75):**
+- B1-B6 approved as recommended: a receipt-total endpoint rather than faking sharers or
+  adding in JavaScript; live totals only once every item has someone; "Step N of 5";
+  per-outing payments hidden in W1; balances worded with names until "Viewing as";
+  the draft is lost on refresh for now, with `sessionStorage` planned for W4.
+- My addition: `crypto.randomUUID()` exists only in secure contexts, so opening the app
+  from a phone over `http://<LAN IP>` would break Save. Fallback builds a version 4 UUID
+  from `crypto.getRandomValues`, with a vitest.
+- My addition: a "Next: settle up with the group" card on outing detail, disabled and
+  marked "Coming soon", so the flow doesn't dead-end.
+- My addition after clicking through: "Everyone" and "Clear" under each item in step 4.
+- Target width changed to laptop/desktop, since I demo on a laptop. Phones must stay
+  usable; phone polish moved to S8. CLAUDE.md rule 9 and W1's "done when" updated.
+
+**Agent changes to the plan (approved at review):** importing a sample keeps the title
+typed in step 1 (the sample's title is its file name); the `client_key` is renewed
+whenever the outing's content changes rather than on every visit to review, so an edited
+draft is never refused with a 422 while a double-click still reuses the key.
+
+**Bug: an unfinished receipt crashed the review screen.**
+- *Symptom:* after "Add another receipt" on review, pressing Back on the new, empty
+  receipt returns to review. `toApiOuting` throws on the empty receipt ("Who paid this
+  bill?") during render, and React unmounts the whole app on an uncaught render error,
+  leaving a blank page. Step 4's running totals had the same exposure.
+- *How the cause was found:* not seen in the browser. The agent found it while writing
+  step 5, by tracing every way back into review: step 2's Back goes to review when
+  there are several receipts, and it skips step 2's validation, so review can receive a
+  receipt that was never checked. `toApiOuting` was written to throw on incomplete
+  receipts, and nothing caught it.
+- *Fix:* a non-throwing `tryApiOuting` reports the first unfinished receipt. Review shows
+  a "Receipt N isn't finished" card with "Finish it" and "Remove it", and Save is
+  disabled. Step 4's totals show the same message instead of calling the API.
+- *Test:* `draft.test.js` "tryApiOuting names the first unfinished receipt instead of
+  throwing": a finished receipt plus an empty one gives `unfinished: 1` and the error,
+  and a finished-only draft gives the same body as `toApiOuting`.
+
+**Other bugs:**
+- Found in the first screenshot pass: validation messages stayed visible after the field
+  was fixed ("Give the outing a name" under a typed name), because errors were only
+  recomputed on Next. They now recompute on every change once Next has been tried.
+- In the screenshot script, not the app: review first showed no Drew. To demonstrate an
+  unassigned item the script untapped Drew, then re-tapped the first chip in the row,
+  which is Alex. Fixed to re-tap Drew; the script now also compares the review's shares
+  with the fixture.
