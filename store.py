@@ -1,0 +1,332 @@
+"""The app's SQLite database (app.db): schema, seed data, reads and writes.
+
+No money math here. Shares, balances and payments come from split.py; this
+module only stores what people typed and turns it into split.py's event format.
+
+Every table is STRICT: SQLite then refuses a float or a string in an INTEGER
+column, so "money is integer cents" is enforced by the database too.
+"""
+
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS people (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS groups (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS memberships (
+    group_id  INTEGER NOT NULL REFERENCES groups(id),
+    person_id INTEGER NOT NULL REFERENCES people(id),
+    PRIMARY KEY (group_id, person_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS outings (
+    id         INTEGER PRIMARY KEY,
+    group_id   INTEGER NOT NULL REFERENCES groups(id),
+    title      TEXT NOT NULL,
+    date       TEXT,
+    created_at TEXT NOT NULL,
+    client_key TEXT UNIQUE,
+    client_body TEXT,   -- canonical JSON of the request that used client_key
+    CHECK ((client_key IS NULL) = (client_body IS NULL))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS receipts (
+    id                  INTEGER PRIMARY KEY,
+    outing_id           INTEGER NOT NULL REFERENCES outings(id),
+    position            INTEGER NOT NULL,
+    label               TEXT NOT NULL,
+    payer_id            INTEGER NOT NULL REFERENCES people(id),
+    kind                TEXT NOT NULL CHECK (kind IN ('itemized', 'even')),
+    tax_cents           INTEGER,
+    tip_cents           INTEGER,
+    total_cents         INTEGER,
+    printed_total_cents INTEGER,
+    CHECK ((kind = 'itemized' AND tax_cents IS NOT NULL AND tip_cents IS NOT NULL
+                              AND total_cents IS NULL)
+        OR (kind = 'even'     AND total_cents IS NOT NULL
+                              AND tax_cents IS NULL AND tip_cents IS NULL))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS items (
+    id          INTEGER PRIMARY KEY,
+    receipt_id  INTEGER NOT NULL REFERENCES receipts(id),
+    position    INTEGER NOT NULL,
+    name        TEXT NOT NULL,
+    price_cents INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS item_sharers (
+    item_id   INTEGER NOT NULL REFERENCES items(id),
+    person_id INTEGER NOT NULL REFERENCES people(id),
+    PRIMARY KEY (item_id, person_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS even_sharers (
+    receipt_id INTEGER NOT NULL REFERENCES receipts(id),
+    person_id  INTEGER NOT NULL REFERENCES people(id),
+    PRIMARY KEY (receipt_id, person_id)
+) STRICT;
+"""
+
+# Decision 58: every name used in the hand-checked fixtures, and one group per
+# fixture cast, each at most 10 people. No outings, so empty states show.
+SEED_PEOPLE = [
+    "Alex", "Blair", "Bob", "Cam", "Casey", "Drew",
+    "Emery", "Finley", "Gray", "Harper", "Indy", "Jordan",
+]
+SEED_GROUPS = [
+    ("Sushi crew", ["Alex", "Blair", "Casey", "Drew", "Emery", "Finley", "Gray"]),
+    ("Weekend trip", ["Alex", "Harper", "Indy", "Jordan"]),
+    ("Pizza night", ["Alex", "Bob", "Cam"]),
+]
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def connect(path):
+    """One connection per request. Autocommit mode: transactions are explicit."""
+    conn = sqlite3.connect(path, timeout=5, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@contextmanager
+def transaction(conn):
+    """BEGIN IMMEDIATE takes the write lock up front, so a check-then-insert
+    (such as "does this client_key exist yet?") can't interleave with another
+    request doing the same. Everything inside commits together or not at all."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
+def init_db(path, reset=False):
+    """Create the database (and seed it) if it doesn't exist yet."""
+    path = Path(path)
+    if reset and path.exists():
+        path.unlink()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh = not path.exists()
+    conn = connect(path)
+    try:
+        conn.executescript(SCHEMA)
+        if fresh:
+            seed(conn)
+    finally:
+        conn.close()
+
+
+def seed(conn):
+    with transaction(conn):
+        for name in SEED_PEOPLE:
+            conn.execute("INSERT INTO people (name) VALUES (?)", (name,))
+        for group_name, members in SEED_GROUPS:
+            ids = [person_id(conn, name) for name in members]
+            insert_group(conn, group_name, ids)
+
+
+# --- people and groups -------------------------------------------------------
+
+def person_id(conn, name):
+    row = conn.execute("SELECT id FROM people WHERE name = ?", (name,)).fetchone()
+    return row["id"] if row else None
+
+
+def list_people(conn):
+    rows = conn.execute("SELECT id, name FROM people ORDER BY name").fetchall()
+    return [dict(row) for row in rows]
+
+
+def existing_person_ids(conn, ids):
+    marks = ",".join("?" * len(ids))
+    rows = conn.execute(f"SELECT id FROM people WHERE id IN ({marks})", ids).fetchall()
+    return {row["id"] for row in rows}
+
+
+def insert_group(conn, name, member_ids):
+    """Call inside a transaction."""
+    group_id = conn.execute(
+        "INSERT INTO groups (name, created_at) VALUES (?, ?)", (name, now())
+    ).lastrowid
+    add_members(conn, group_id, member_ids)
+    return group_id
+
+
+def add_members(conn, group_id, person_ids):
+    conn.executemany(
+        "INSERT OR IGNORE INTO memberships (group_id, person_id) VALUES (?, ?)",
+        [(group_id, pid) for pid in person_ids],
+    )
+
+
+def get_group(conn, group_id):
+    row = conn.execute("SELECT id, name FROM groups WHERE id = ?", (group_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def group_members(conn, group_id):
+    rows = conn.execute(
+        "SELECT p.id, p.name FROM memberships m JOIN people p ON p.id = m.person_id"
+        " WHERE m.group_id = ? ORDER BY p.name",
+        (group_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_groups(conn):
+    rows = conn.execute(
+        "SELECT g.id, g.name,"
+        " (SELECT COUNT(*) FROM memberships m WHERE m.group_id = g.id) AS member_count,"
+        " (SELECT COUNT(*) FROM outings o WHERE o.group_id = g.id) AS outing_count"
+        " FROM groups g ORDER BY g.name, g.id"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def group_outing_ids(conn, group_id):
+    rows = conn.execute(
+        "SELECT id FROM outings WHERE group_id = ? ORDER BY date IS NULL, date, id",
+        (group_id,),
+    ).fetchall()
+    return [row["id"] for row in rows]
+
+
+# --- outings ------------------------------------------------------------------
+
+def outing_for_key(conn, client_key):
+    """(outing id, canonical body) saved under client_key, or None."""
+    row = conn.execute(
+        "SELECT id, client_body FROM outings WHERE client_key = ?", (client_key,)
+    ).fetchone()
+    return (row["id"], row["client_body"]) if row else None
+
+
+def insert_outing(conn, group_id, outing, client_key, client_body):
+    """Write an outing and all its receipts, items and sharers.
+
+    `outing` is the app's validated shape (person ids, not names). Call inside
+    a transaction, so a half-written outing can never exist.
+    """
+    outing_id = conn.execute(
+        "INSERT INTO outings (group_id, title, date, created_at, client_key, client_body)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (group_id, outing["title"], outing["date"], now(), client_key, client_body),
+    ).lastrowid
+    for position, receipt in enumerate(outing["receipts"]):
+        itemized = receipt["kind"] == "itemized"
+        receipt_id = conn.execute(
+            "INSERT INTO receipts (outing_id, position, label, payer_id, kind,"
+            " tax_cents, tip_cents, total_cents, printed_total_cents)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                outing_id, position, receipt["label"], receipt["payer_id"], receipt["kind"],
+                receipt["tax_cents"] if itemized else None,
+                receipt["tip_cents"] if itemized else None,
+                None if itemized else receipt["total_cents"],
+                receipt["printed_total_cents"],
+            ),
+        ).lastrowid
+        if not itemized:
+            conn.executemany(
+                "INSERT INTO even_sharers (receipt_id, person_id) VALUES (?, ?)",
+                [(receipt_id, pid) for pid in receipt["split_evenly_among"]],
+            )
+            continue
+        for item_position, item in enumerate(receipt["items"]):
+            item_id = conn.execute(
+                "INSERT INTO items (receipt_id, position, name, price_cents) VALUES (?, ?, ?, ?)",
+                (receipt_id, item_position, item["name"], item["price_cents"]),
+            ).lastrowid
+            conn.executemany(
+                "INSERT INTO item_sharers (item_id, person_id) VALUES (?, ?)",
+                [(item_id, pid) for pid in item["shared_by"]],
+            )
+    return outing_id
+
+
+def load_outing(conn, outing_id):
+    """An outing as stored, in the app's shape (person ids), or None."""
+    row = conn.execute(
+        "SELECT id, group_id, title, date, created_at FROM outings WHERE id = ?", (outing_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    outing = dict(row)
+    outing["receipts"] = []
+    for r in conn.execute(
+        "SELECT * FROM receipts WHERE outing_id = ? ORDER BY position", (outing_id,)
+    ).fetchall():
+        receipt = {"id": r["id"], "label": r["label"], "payer_id": r["payer_id"],
+                   "kind": r["kind"], "printed_total_cents": r["printed_total_cents"]}
+        if r["kind"] == "even":
+            receipt["total_cents"] = r["total_cents"]
+            receipt["split_evenly_among"] = sharer_ids(
+                conn, "SELECT person_id FROM even_sharers WHERE receipt_id = ?", r["id"])
+        else:
+            receipt["tax_cents"] = r["tax_cents"]
+            receipt["tip_cents"] = r["tip_cents"]
+            receipt["items"] = [
+                {"name": i["name"], "price_cents": i["price_cents"],
+                 "shared_by": sharer_ids(
+                     conn, "SELECT person_id FROM item_sharers WHERE item_id = ?", i["id"])}
+                for i in conn.execute(
+                    "SELECT id, name, price_cents FROM items WHERE receipt_id = ? ORDER BY position",
+                    (r["id"],),
+                ).fetchall()
+            ]
+        outing["receipts"].append(receipt)
+    return outing
+
+
+def sharer_ids(conn, sql, key):
+    return sorted(row["person_id"] for row in conn.execute(sql, (key,)).fetchall())
+
+
+# --- outing -> split.py event ---------------------------------------------------
+
+def outing_event(outing, names, receipt_ids):
+    """Build split.py's event format from an outing in the app's shape.
+
+    names: person id -> name. receipt_ids: one event receipt id per receipt.
+    Saved outings use "o<outing_id>/r<receipt_id>", so W3's combined settle-up
+    event (decision 50) can concatenate outings without id collisions.
+    The label, date and printed total stay in the app; split.py rejects
+    unknown keys.
+    """
+    def people(ids):
+        return sorted(names[pid] for pid in ids)
+
+    receipts = []
+    for receipt, rid in zip(outing["receipts"], receipt_ids):
+        entry = {"id": rid, "payer": names[receipt["payer_id"]]}
+        if receipt["kind"] == "even":
+            entry["total_cents"] = receipt["total_cents"]
+            entry["split_evenly_among"] = people(receipt["split_evenly_among"])
+        else:
+            entry["items"] = [
+                {"name": item["name"], "price_cents": item["price_cents"],
+                 "shared_by": people(item["shared_by"])}
+                for item in receipt["items"]
+            ]
+            entry["tax_cents"] = receipt["tax_cents"]
+            entry["tip_cents"] = receipt["tip_cents"]
+        receipts.append(entry)
+    return {"description": outing["title"], "receipts": receipts}

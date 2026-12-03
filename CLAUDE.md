@@ -188,8 +188,9 @@ Split engine:
 
 App (phase 2):
 
-- The app never computes money itself: shares, balances and payments come from
-  `split.py`. Amounts are integer cents end to end; the frontend only formats them.
+- No splitting, rounding or settlement outside `split.py`; adding up whole-cent amounts
+  `split.py` already produced is allowed. Amounts are integer cents end to end; the
+  frontend only formats them.
 - One Approve / Settle up submission creates at most one settle-up, however many times
   the request arrives (decision 51).
 - An outing in a settle-up is locked (decision 52).
@@ -276,15 +277,25 @@ Status is `PROVISIONAL` until the owner confirms.
 | 44 | Threaded service | `ThreadingHTTPServer`; one SQLite connection per request, 5 s busy timeout; `BEGIN IMMEDIATE` keeps dedup correct | APPROVED |
 | 45 | Demo port | `demo.sh` uses 8765 for both rounds, overridable, falling back to a free port | APPROVED |
 | 46 | Web stack | Flask JSON API (`app.py`) + React with Vite in `frontend/`, plain CSS with `tokens.css`, fonts via `@fontsource`. Flask serves the built frontend; the built files in `frontend/dist` are committed so the app runs without Node; README documents the npm build | APPROVED |
-| 47 | App storage | `app.db`, separate from runner and service databases. Each settle-up gets its own runner database file, recorded in `app.db` | PROVISIONAL |
+| 47 | App storage | `app.db`, separate from runner and service databases. Each settle-up gets its own runner database file, recorded in `app.db` | APPROVED |
 | 48 | Identity | "Viewing as" person picker, remembered in the browser; not authentication. Seeded demo accounts | APPROVED |
 | 49 | Group balances | Recalculated across all of a group's unsettled outings whenever one is added or changed, so only the net is owed | APPROVED |
 | 50 | Settle-up execution | Settle up writes one event file combining all unsettled outings' receipts (receipt ids prefixed by outing id) and starts `runner.py --event` on it as a subprocess. The engine nets everything and computes the fewest payments; the 10-person cap applies per group | PROVISIONAL |
 | 51 | Submission safety | The frontend creates a key when the review screen opens and sends it with Approve / Settle up. `app.db` stores settle-ups unique by that key; a repeat returns the existing settle-up instead of starting another | PROVISIONAL |
 | 52 | Locking | Outings included in a settle-up become read-only. Editing them is refused | PROVISIONAL |
-| 53 | Receipt-total check | The flow asks for the receipt's printed total and warns when items + tax + tip don't match it. It warns; it doesn't block | PROVISIONAL |
+| 53 | Receipt-total check | The flow asks for the receipt's printed total and warns when items + tax + tip don't match it. It warns; it doesn't block. The API stores `printed_total_cents` (nullable) and returns `matches_printed` true/false/null | APPROVED |
 | 54 | Settle-up status | The frontend polls the API for each payment's state, read from the settle-up's runner database: pending, sending, delivered, failed. Resume restarts the runner on the same run database | PROVISIONAL |
 | 55 | Crash demo in the app | `python app.py --demo` shows a "crash on payment K" control on the settle-up screen that passes `CRASH_AT=after_effect` and `CRASH_ON_STEP` to the runner subprocess. Hidden and disabled without `--demo` | PROVISIONAL |
+| 56 | Data folder | All app data lives in a git-ignored `data/` folder: `data/app.db` now; runner and service databases join it in W3 | APPROVED |
+| 57 | App port | `python app.py` listens on 8000 (5000 is often taken by macOS AirPlay); `--port` overrides | APPROVED |
+| 58 | Seeding | `app.db` is created and seeded on first start; `python app.py --reset` deletes and reseeds it. Seed: 12 people covering every fixture name, 3 groups (Sushi crew, Weekend trip, Pizza night), no outings | APPROVED |
+| 59 | Saving an outing twice | The frontend sends a `client_key` with Save outing; `outings.client_key` is UNIQUE; a repeat returns the existing outing. The same key with a different body (compared as canonical JSON, including the group) is rejected with 422 and changes nothing, as in decision 3 | APPROVED |
+| 60 | Dollar input | The frontend parses typed dollars to integer cents with string operations, no floats, in one helper tested with vitest. The API accepts integer cents only | APPROVED |
+| 61 | Per-person breakdown | Share, paid and balance per person from `split.py`, plus the items each person shared (name, full price, "split N ways"). No per-item cent amounts are computed | APPROVED |
+| 62 | Several receipts | The API takes any number of receipts per outing; the flow adds one receipt per pass through steps 2-4, with "Add another receipt" on review | APPROVED |
+| 63 | Outing fields | Title required, date optional | APPROVED |
+| 64 | Sample receipts | Read from `tests/fixtures/*.json` (`input` only), so the hand-checked fixtures stay the one source of truth | APPROVED |
+| 65 | Outing payments | Step 5's button is "Save outing"; outings never send. Review and outing detail show each person's share, paid and balance for the outing. Per-outing payments, if shown, are labeled "If this outing were settled on its own", because settle-up nets across all unsettled outings (decision 49) | APPROVED |
 
 ## Milestones
 
@@ -331,7 +342,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W1 (not started)**.
+Current milestone: **W1b (React + Vite frontend for the add-outing flow and outing detail): not started**. W1a is done.
 
 ## Known limitations (document, do not fix)
 
