@@ -1,0 +1,77 @@
+/* Design tokens for the bill splitter app. Source of truth: DESIGN.md.
+   Use only these variables in component styles; do not add raw colors. */
+:root {
+  /* Brand */
+  --color-primary: #005F73;        /* dark teal: buttons, links, active states */
+  --color-primary-hover: #004A5A;
+  --color-primary-soft: #E6F2F4;   /* teal tint: selected chips, highlights */
+  --color-on-primary: #FFFFFF;
+
+  /* Warm accent (fills and highlights only, never small text on white) */
+  --color-accent: #EE9B00;         /* amber */
+  --color-accent-soft: #FFF3D6;
+  --color-on-accent: #1F2937;
+
+  /* Neutrals */
+  --color-bg: #F8FAFC;             /* bright snow: page background */
+  --color-surface: #FFFFFF;        /* cards, sheets, inputs */
+  --color-border: #E2E8F0;
+  --color-text: #1F2937;
+  --color-text-muted: #5B6472;
+
+  /* Money meaning (always pair with a word or sign, never color alone) */
+  --color-owed: #047857;           /* "you're owed" */
+  --color-owed-soft: #E7F6EF;
+  --color-owe: #BB3E03;            /* "you owe" */
+  --color-owe-soft: #FDEEE7;
+  --color-pending: #92400E;        /* "sending", "pending" */
+  --color-pending-soft: #FFF7E6;
+  --color-error: #AE2012;
+  --color-error-soft: #FDECEC;
+
+  /* Avatar backgrounds (dark text on top) */
+  --avatar-1: #CDE9E4;
+  --avatar-2: #FDE2CF;
+  --avatar-3: #FCE7A8;
+  --avatar-4: #E9D5F5;
+  --avatar-5: #D7E8FB;
+  --avatar-6: #F9D4DC;
+
+  /* Type */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-display: 700 1.75rem/1.2 var(--font-sans);  /* page titles, big totals */
+  --text-heading: 700 1.25rem/1.3 var(--font-sans);  /* section headings */
+  --text-body: 400 1rem/1.5 var(--font-sans);
+  --text-small: 500 0.875rem/1.4 var(--font-sans);   /* labels, captions */
+
+  /* Spacing (multiples of 4px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Shape and depth */
+  --radius-sm: 10px;    /* inputs, chips */
+  --radius-md: 16px;    /* cards */
+  --radius-pill: 999px; /* buttons, avatars, badges */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.05);
+  --shadow-raised: 0 8px 24px rgba(15, 23, 42, 0.10);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+
+  /* Layout */
+  --content-max: 720px;
+}
+
+/* Money always lines up in columns */
+.money { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-fast: 0ms; --duration-base: 0ms; }
+}
