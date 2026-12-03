@@ -374,3 +374,65 @@ console errors and no horizontal scroll at 1280px or 375px.
 **Other bug:** found in the first 375px screenshot: in the hub's balance list the
 "share · paid" figures didn't wrap, squeezing names to one letter per line. The figures
 now sit under the name.
+
+## 2026-12-02: W3a, settle-up backend, submission safety, locking, Resume (`86de331`)
+
+**Built:** the backend half of W3. Approve (`POST /api/groups/<id>/settle-ups`) turns
+the group's open outings into one split.py event, stores it in `app.db`, locks the
+outings and starts `runner.py` on it as a subprocess with the settle-up's own run
+database. `GET /api/settle-ups/<id>` reads that run database read-only for each
+payment's status; `POST /api/settle-ups/<id>/resume` starts the runner again on the
+same run database. `python app.py` now also starts the mock service (port 8001) and
+stops it on exit; `--demo` enables the crash control. New `settleup.py` holds the
+runner bookkeeping. The app still never sends a request itself: only runner.py does.
+`split.py` and `runner.py` unchanged. 22 new tests (233 total).
+
+**Results:** your two-outing fixture settled through the API puts exactly its 6
+payments in the service database. On the real server with a demo crash on payment 3
+(Drew -> Alex): two identical Approves gave 201 then 200; payment 3 showed
+"unconfirmed"; Resume logged "retrying with stored token", the service logged one
+`REPLAY`, and the inbox showed 6 requests, no duplicates. Through the app with dedup
+off, the same steps give 7. Mutation checks: Resume starting a fresh run database,
+dropping the key re-check under the write lock, passing crash variables without
+`--demo`, and disabling the completion repair each made its test fail.
+
+**My decisions:**
+- Confirmed 51, 52, 54, 55 and approved D1-D10 as decisions 79-84: approve only the
+  outings you saw (79), the app starts the service and refuses Approve with nothing
+  created if it's down (80), outings leave the balances at Approve and are "settled"
+  once sending completes (81), one unfinished settle-up per group (82), inbox links go
+  to the service's own `/inbox` (83), zero-payment settle-ups allowed (84).
+- My addition: completion must not rely on the waiter thread alone. Reading a
+  settle-up marks it completed if no runner runs and its run database holds every
+  payment COMPLETED (decision 85). The agent made it check the step count too, since a
+  run that hasn't started also has no unfinished steps.
+- My addition: Flask's reloader is never used, so two services can't start.
+- Inbox duplicate mark changed to "same idempotency key" (`2b9b5e5`), see below.
+
+**Design notes:** locking is enforced by SQLite triggers rather than a check in an
+endpoint, because no edit endpoint exists yet (S4) and any future one inherits it.
+"One unfinished settle-up per group" is a partial unique index, so two simultaneous
+Approves can't both get through. The runner registry counts a settle-up as running
+until its exit code is written, so the status never shows a gap where the runner has
+exited but nothing is recorded. Resume rewrites the event file with an atomic
+replace, so a runner reading it never sees half a file.
+
+**Bug: a test helper sent a different body on the repeat.**
+- *Symptom:* the double-submit test got 201 then 422 instead of 201 then 200.
+- *How the cause was found:* 422 means "same key, different body". The helper read the
+  open outings on every call; after the first Approve they were locked, so the repeat
+  sent `outing_ids: []`. The app was right to refuse.
+- *Fix:* the test resends the identical body, as a browser does.
+
+**Found along the way:**
+- The W2 commit had cut CLAUDE.md's last line mid-sentence; restored from history.
+- Two W1 tests compare exact response shapes and were extended for the new outing
+  fields `status` and `settle_up`; no checked value changed.
+- Ctrl-C seemed not to stop the service in a smoke test. The cause was the test, not
+  the app: a shell script's background jobs ignore SIGINT, so the app never got it.
+  Started with SIGINT restored, Ctrl-C stops both.
+- Every settle-up shares `data/service.db`, so the inbox's old pair rule would mark a
+  later settle-up asking the same person again as `DUPLICATE`. You chose to change the
+  display rule to "same idempotency key" in `service.py` and `demo.sh` (`2b9b5e5`).
+  No existing inbox test needed changing (their duplicates already shared a key); one
+  test added for the same pair under a new key. Full suite and `demo.sh` pass.
