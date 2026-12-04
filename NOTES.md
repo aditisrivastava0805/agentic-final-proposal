@@ -680,3 +680,44 @@ Not fixed, for later (more than a small fix):
   data is null); they flash too fast on localhost to capture.
 
 - 2026-12-03: Celebration made projector-visible (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
+
+## 2026-12-03: X1 group insights and awards (`d95cdc6`, branch `stretch/insights` off `demo-ready`)
+
+**Built.** `insights.py`, a pure function from a group's history to a dict: total
+spent, per-person spend (each outing's own split.py shares added up), outings
+attended and fronted, average tip, payments saved by netting per settle-up and in
+total, and five awards (Card Down, Always There, Big Appetite, Sharing Is Caring,
+Netting Hero). `GET /api/groups/<id>/insights` serves it read-only. The hub has a
+collapsed "Group insights" card with stat tiles, each settle-up's saving, who spent
+what, and award cards on the amber accent. `split.netting_counts` (separate vs
+netted counts, using `split()` as is) is new in the engine; the hub's existing
+"instead of 8" count now uses it too.
+
+`--demo` / `--demo-slow` seed a **Roommates** group (Kai, Lane, Morgan, Noor, Quinn)
+from `tests/fixtures/groups/roommates_history.json`: 9 outings over Sep-Nov 2026,
+the first 8 in 3 completed settle-ups inserted straight into `app.db` with a new
+`seeded` flag. They never touch runner.py or the service: a fresh `--demo` run
+showed 0 rows in the service's `payment_requests` and no `runs/` folder. Their
+status pages say "Sample, never sent".
+
+**Owner decisions.** Netting Hero is a group award (we don't record who approved).
+Big Appetite shows total over count, not a rounded average, to keep money rounding
+inside split.py. Seeded settle-ups are labeled as samples rather than hidden.
+Sharing Is Caring was added from the proposed extras. Even splits don't count
+toward it, which the owner accepted. Overrode my tip base: average tip uses the
+**pre-discount** item subtotal (how restaurants tip), so sushi is 2340 ÷ 11700 =
+20.0%, not 23.4%; Roommates is 17.7%. Decisions 96-103.
+
+**Hand-worked first.** The Roommates amounts were chosen so every share is whole
+cents, and the owner checked the expected winners and savings (27 separate → 11
+netted, 16 saved) before any test was written. While writing the answers out, I
+found that my first Sharing Is Caring count (Morgan alone, 7) was wrong: with the
+discount line excluded it is a Lane/Morgan tie at 8. One test was wrong as first
+written ("no saving" with two outings paid by the same person, which do net 2 → 1)
+and was fixed to use no settle-up. Two vitest assertions were wrong (avatar
+initials inside the winners' text; `await act` flushes the mocked fetch before the
+loading state can be seen); the components were fine.
+
+**Tests.** pytest 240 → 270 (17 in `test_insights.py`, 13 in
+`test_demo_history.py`); vitest 129 → 141 (`insights.test.js`). Existing tests
+unchanged.
