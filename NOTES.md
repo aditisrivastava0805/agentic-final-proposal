@@ -784,3 +784,34 @@ drop.
 fetch-on-mount tests (net −1). The new `hubTabs.test.js` covers the default tab, the
 URL, a deep link to `?tab=insights` fetching once, back and forward, an unknown tab,
 the keyboard, and the ARIA wiring. pytest unchanged at 284.
+
+## 2026-12-04: DEMO.md walkthrough (`0b85ede`)
+
+**What changed.** DEMO.md is now a hands-on walkthrough for a classmate or grader with
+no context, in nine sections: quick start, groups and Viewing as, adding an outing
+(sushi itemized and tacos even), the hub and its tabs, settling up, insights and awards
+on Roommates, breaking it on purpose (the crash chip, `--demo-slow` with
+`pkill -9`, the negative control, which log shows what), tests, and limitations. Each
+step says what to click and what you should see. The README links to it as
+"Walkthrough: DEMO.md" at the top of Quick start.
+
+**Owner decision.** The old presenter script (timings, "Say:" lines) is dropped. It
+stays in git history at the `demo-ready` tag.
+
+**How it was checked.** The whole walkthrough was run end to end on a fresh
+`--reset --demo` in a scratch data folder, and every number was taken from API
+responses, the service log, the runner logs and the inbox page. Where the outline or
+the old doc disagreed with that run:
+- The negative control is 4 requests instead of 3 (Drew asked twice), not "2 where 1".
+- The "Outings even split" sample has 6 receipts. The sushi sample shows as "Sushi
+  dinner".
+- Settle-ups 1-3 are the seeded Roommates ones, so the live Sushi settle-up is #4
+  (`data/runs/settle-up-4.*`).
+- Settle up sits in the hub header now, not under the preview. The header drops the
+  balance line once nothing is open.
+- Netting Hero appears on Sushi crew only after the settle-up (nothing is saved
+  before one). Sushi crew's total spent is $167.66.
+- An even-split receipt's name comes pre-filled as "Receipt", so it doesn't need to be
+  typed.
+
+No code changes. pytest 284 and vitest 154, unchanged.
