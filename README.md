@@ -42,6 +42,7 @@ requests show up on the service's read-only inbox page
 | `.venv/bin/python app.py --reset` | First delete all app data, the inbox and every run, then reseed the demo people and groups |
 | `.venv/bin/python app.py --demo` | Also show "crash on payment K" on the settle-up screen and the runner's log on the status page |
 | `.venv/bin/python app.py --reset --demo` | A clean start for the browser demo ([DEMO.md](DEMO.md)) |
+| `.venv/bin/python app.py --demo-slow` | `--demo`, plus the payment service answers 2 s after recording each request, so `pkill -9 -f runner.py` mid-send is a real crash in window C ([DEMO.md](DEMO.md)) |
 | `--port N` | App port (default 8000) |
 | `--service-port N` | Payment service port (default 8001; a free port is picked if it's taken, and printed) |
 | `--host 0.0.0.0` | Listen on your network, to open the app from a phone at `http://<your LAN IP>:8000` |
@@ -129,7 +130,8 @@ a request whose idempotency key was applied more than once `DUPLICATE`. See
   key. Crash injection via `CRASH_AT` / `CRASH_ON_STEP`.
 - `service.py`: mock payment service with its own SQLite file. `POST /payment-requests`
   deduplicates by `Idempotency-Key`; `GET /inbox` is a read-only HTML page listing
-  each person's received requests; `--no-dedup` disables deduplication.
+  each person's received requests; `--no-dedup` disables deduplication; `--delay-ms N`
+  (demo only, off by default) waits after recording a request before answering.
 - `app.py`: Flask JSON API and the server for the built frontend. Uses `split.py` for
   every share, balance and payment, and starts `runner.py` for each settle-up.
 - `store.py`: the app database (`data/app.db`): schema, seed data, locking triggers.

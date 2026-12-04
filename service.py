@@ -7,17 +7,26 @@ The payer is the person who owes; the payee is the person being paid back.
 GET /inbox is a read-only HTML page: one section per payee listing the
 payment requests they received. It refreshes itself every 2 seconds.
 
-Run with: python service.py --db PATH --port N [--no-dedup]
+Run with: python service.py --db PATH --port N [--no-dedup] [--delay-ms N]
 
 --no-dedup is the negative control: it skips the idempotency_keys table
 entirely (no lookup, no insert), so every request becomes a new payment
 request. Tests use it to prove the crash-recovery test can fail.
+
+--delay-ms N is for live demos only (decision 90), off by default: after a
+payment request is committed, wait N ms before answering. A runner killed by
+hand during that wait dies in window C (effect saved, completion not), the
+same window CRASH_AT=after_effect hits on purpose. It changes nothing else:
+not the dedup check, the schema, or a byte of any response.
 """
 
 import argparse
 import html
 import json
+import select
+import socket
 import sqlite3
+import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -242,7 +251,34 @@ class Handler(BaseHTTPRequestHandler):
             )
         # create_payment_request() has already committed, so we never report an effect
         # that could still be lost.
+        if self.server.delay_ms and status == 200:
+            return self.reply_late(status, response_body)
         self.reply(status, response_body)
+
+    def reply_late(self, status, response_body):
+        """--delay-ms (decision 90): the request is committed; wait, then answer.
+        If the runner was killed meanwhile, say so in one line rather than a
+        traceback (decision 91): this is window C, seen from the service."""
+        time.sleep(self.server.delay_ms / 1000)
+        if not self.client_gone():
+            try:
+                return self.reply(status, response_body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        self.close_connection = True
+        print("client gone before the response (request was recorded)", flush=True)
+
+    def client_gone(self):
+        """True if the client closed its end. The request has been read in full,
+        so the socket turns readable now only at end-of-stream; writing to a
+        closed peer often doesn't fail, so this is checked first."""
+        readable, _, _ = select.select([self.connection], [], [], 0)
+        if not readable:
+            return False
+        try:
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except OSError:
+            return True
 
     def do_GET(self):
         # Exact match: "/inbox/" or "/inbox?x=1" are 404 like any other path.
@@ -275,7 +311,15 @@ def main():
         action="store_true",
         help="negative control: ignore Idempotency-Key, record every request",
     )
+    parser.add_argument(
+        "--delay-ms",
+        type=int,
+        default=0,
+        help="demo only: wait this long after committing a request before answering",
+    )
     args = parser.parse_args()
+    if args.delay_ms < 0:
+        parser.error("--delay-ms must be 0 or more")
 
     init_db(args.db)
     # Threaded: one thread per connection, so a browser holding an idle
@@ -286,9 +330,12 @@ def main():
     server.daemon_threads = True
     server.db_path = args.db
     server.dedup = not args.no_dedup
+    server.delay_ms = args.delay_ms
     print(f"service listening on 127.0.0.1:{args.port} db={args.db}", flush=True)
     if args.no_dedup:
         print("WARNING: dedup DISABLED (--no-dedup): repeated keys create new requests", flush=True)
+    if args.delay_ms:
+        print(f"DEMO: responses delayed by {args.delay_ms} ms after commit", flush=True)
     server.serve_forever()
 
 

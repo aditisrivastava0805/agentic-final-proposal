@@ -721,7 +721,7 @@ def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
 
     message = None
     if state == "interrupted":
-        message = settleup.EXIT_MESSAGES.get(row["last_exit_code"], settleup.STOPPED_UNKNOWN)
+        message = settleup.exit_message(row["last_exit_code"])
     outings = []
     for outing_id in store.settle_up_outing_ids(conn, row["id"]):
         outing = store.load_outing(conn, outing_id)
@@ -881,17 +881,26 @@ def main():
                         help="delete the app database, the service database and all runs first")
     parser.add_argument("--demo", action="store_true",
                         help='show the "crash on payment K" control (decision 55)')
+    parser.add_argument("--demo-slow", action="store_true",
+                        help="--demo, plus the payment service waits 2 s after recording each"
+                             " request, so killing the runner by hand lands in window C (decision 92)")
     args = parser.parse_args()
+    args.demo = args.demo or args.demo_slow
     data_dir = Path(args.db).resolve().parent
     if args.reset:
         reset_data(data_dir)
     store.init_db(args.db, reset=args.reset)
-    service_url = start_service(data_dir, args.service_port)
+    service_url = start_service(data_dir, args.service_port,
+                                delay_ms=DEMO_SLOW_DELAY_MS if args.demo_slow else 0)
     app = create_app(args.db, service_url=service_url, demo=args.demo, data_dir=data_dir)
     print(f"app:   http://{args.host}:{args.port}")
     print(f"inbox: {service_url}/inbox  (service log: {data_dir / 'service.log'})")
     if args.demo:
         print("DEMO MODE: the settle-up screen offers a crash on payment K")
+    if args.demo_slow:
+        print(f"DEMO SLOW: the service answers {DEMO_SLOW_DELAY_MS} ms after recording each request."
+              " While a settle-up sends, stop the runner from another terminal with:"
+              "  pkill -9 -f runner.py")
     # Never the reloader: it runs main() in a second process, which would start
     # a second service. The service starts here, in the serving process only.
     app.run(host=args.host, port=args.port, debug=False, use_reloader=False, threaded=True)
@@ -909,9 +918,12 @@ def reset_data(data_dir):
         runs.rmdir()
 
 
-def start_service(data_dir, port):
+DEMO_SLOW_DELAY_MS = 2000   # well under the runner's 5 s timeout
+
+
+def start_service(data_dir, port, delay_ms=0):
     """Start service.py as a subprocess (decision 80) and stop it when the app
-    exits. Returns its URL."""
+    exits. Returns its URL. delay_ms: --demo-slow's response delay (decision 92)."""
     if not port_is_free(port):
         old = port
         port = free_port()
@@ -920,7 +932,7 @@ def start_service(data_dir, port):
     with open(data_dir / "service.log", "a") as log:
         proc = subprocess.Popen(
             [sys.executable, str(ROOT / "service.py"), "--db", str(data_dir / "service.db"),
-             "--port", str(port)],
+             "--port", str(port)] + (["--delay-ms", str(delay_ms)] if delay_ms else []),
             stdout=log, stderr=subprocess.STDOUT)
 
     def stop():

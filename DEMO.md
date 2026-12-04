@@ -135,6 +135,37 @@ cent, everyone settled to zero, and the fewest possible payments (including
 `greedy_loses.json`, where the obvious greedy method needs 4 payments and the engine
 finds 3).
 
+### Optional: an unplanned crash (`--demo-slow`)
+
+The crash in step 4 is injected: the runner kills itself at a chosen point. To show
+the same recovery after a kill from outside, start the app with:
+
+```
+.venv/bin/python app.py --reset --demo-slow
+```
+
+`--demo-slow` includes `--demo` and makes the payment service wait 2 seconds after
+recording each request before it answers. Nothing else about the service changes. A
+settle-up of 6 payments now takes about 12 seconds, and during almost all of it the
+runner is waiting for an answer to a request the service has already saved. That is
+window C.
+
+Add the two outings as above, Settle up with **Off** under the demo crash, Approve,
+and while it sends run this in terminal 2:
+
+```
+pkill -9 -f runner.py
+```
+
+- The status page: the last delivered payment, then one **Not confirmed**, and
+  "Sending was stopped from outside (signal 9)".
+- `data/service.log` shows `client gone before the response (request was
+  recorded)`: the service saved the request, but nobody was left to hear the answer.
+- **Resume**: one `REPLAY` line for that request's key, and the inbox ends at 6 with
+  no DUPLICATE.
+
+`tests/test_unplanned_crash.py` runs this same kill-and-resume as a test.
+
 ### If something goes wrong
 
 | What you see | What to do |

@@ -21,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -39,6 +40,16 @@ EXIT_MESSAGES = {
     7: "Stopped on purpose (demo crash). Resume to finish sending.",
 }
 STOPPED_UNKNOWN = "Sending stopped before it finished. Resume to finish sending."
+
+
+def exit_message(exit_code):
+    """The status page's words for how the runner stopped. A negative code is
+    a signal (subprocess's convention: -9 is SIGKILL), i.e. someone or
+    something outside stopped it (decision 93)."""
+    if exit_code is not None and exit_code < 0:
+        return (f"Sending was stopped from outside (signal {-exit_code}). "
+                "Resume to finish sending.")
+    return EXIT_MESSAGES.get(exit_code, STOPPED_UNKNOWN)
 
 
 class RunnerPool:
@@ -79,11 +90,20 @@ class RunnerPool:
                 del self.procs[settle_up_id]
 
     def wait_all(self, timeout=30):
-        """Tests: wait until no runner is running."""
-        with self.lock:
-            procs = list(self.procs.values())
-        for proc in procs:
-            proc.wait(timeout=timeout)
+        """Tests: wait until no runner is running. Not just until the processes
+        exit: a settle-up counts as running until its waiter thread has
+        recorded the exit code, so wait for the pool to empty."""
+        deadline = time.monotonic() + timeout
+        while True:
+            with self.lock:
+                procs = list(self.procs.values())
+            if not procs:
+                return
+            if time.monotonic() > deadline:
+                raise TimeoutError("runners still running")
+            for proc in procs:
+                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            time.sleep(0.01)
 
 
 def runner_env(crash_on_step=None):
