@@ -3,17 +3,17 @@
 // the runner on the same run database: the interrupted request is retried with
 // its stored token, so nobody is asked twice.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, useApi } from "../api.js";
 import Avatar from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
-import Celebration from "../components/Celebration.jsx";
+import Celebration, { useCelebration } from "../components/Celebration.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
-import { headline, justFinished, paymentBadge, shouldPoll } from "../settleup.js";
+import { headline, paymentBadge, shouldPoll } from "../settleup.js";
 import { paymentWords } from "../viewer.js";
 
 const POLL_MS = 1000;
@@ -40,16 +40,10 @@ export default function SettleUpStatus() {
   // cleared at once, so a refresh of a finished settle-up doesn't replay it.
   const location = useLocation();
   const navigate = useNavigate();
-  const [celebrate, setCelebrate] = useState(false);
-  const previousState = useRef(location.state?.approved ? "sending" : undefined);
+  const [celebration, celebrationDone] = useCelebration(view, location.state?.approved === true);
   useEffect(() => {
     if (location.state?.approved) navigate(location.pathname, { replace: true, state: null });
   }, [location, navigate]);
-  useEffect(() => {
-    if (!view) return;
-    if (justFinished(previousState.current, view)) setCelebrate(true);
-    previousState.current = view.state;
-  }, [view]);
 
   const back = view
     ? <Link className="back-link" to={`/groups/${view.group.id}`}>← {view.group.name}</Link>
@@ -89,10 +83,12 @@ export default function SettleUpStatus() {
   return (
     <div className="stack">
       {back}
-      <header className="stack-tight celebrate-host">
-        {celebrate && <Celebration />}
+      {celebration === "burst" && <Celebration onDone={celebrationDone} />}
+      <header className="stack-tight">
         <p className="muted small">{view.group.name} · settle-up</p>
-        <h1 className="display">{headline(view)}{celebrate && " 🎉"}</h1>
+        <h1 className={`display ${celebration === "static" ? "celebrate-pop" : ""}`}>
+          {headline(view)}{celebration && " 🎉"}
+        </h1>
         {view.payment_count > 0 && (
           <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
         )}

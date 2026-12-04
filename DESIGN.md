@@ -61,8 +61,8 @@ Rules:
 ## Motion and delight
 
 - Transitions 120 to 200ms with a soft ease; nothing bouncy on money.
-- Small rewards: a short confetti burst in token colors when you watch a settle-up deliver its last request ("Everyone's been asked!"). Not replayed when opening a finished one.
-- Respect "reduce motion": no animation when the system asks for it.
+- Small rewards: when you watch a settle-up deliver its last request ("Everyone's been asked! 🎉"), a full-window confetti burst: two cannons in the bottom corners, about 200 pieces of 10-14px in primary, accent, owed, owe and white, about 2.8 s, then it fades and removes itself. Clicks pass through it. Once per settle-up: never on a refresh or a later visit.
+- Respect "reduce motion": no animation when the system asks for it. One owner-approved exception: instead of the confetti, the 🎉 heading scales in once (200ms).
 
 ## Voice
 

@@ -327,7 +327,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 91 | Client gone during the delay | With the delay on, the service checks after the wait whether the client closed its connection (a write to a closed peer usually succeeds silently, so the log would show a normal 200) and if so prints one line, "client gone before the response (request was recorded)", and sends nothing | APPROVED |
 | 92 | `--demo-slow` | `python app.py --demo-slow` implies `--demo` and starts the service with `--delay-ms 2000` | APPROVED |
 | 93 | Runner killed by a signal | A negative exit code shows as stopped with Resume and "Sending was stopped from outside (signal N)" | APPROVED |
-| 94 | Celebration | When a settle-up the viewer is watching completes: "Everyone's been asked!" and a short CSS confetti burst in token colors; none under reduced motion | APPROVED |
+| 94 | Celebration | When a settle-up the viewer is watching completes: "Everyone's been asked! 🎉" and a full-window canvas confetti burst (two bottom-corner cannons, 160 + 40 pieces, about 2.8 s, colors read from tokens, pointer-events none), hand-rolled with no dependency. Once per settle-up (a ref plus the celebrated ids in `sessionStorage`). Reduced motion: no particles, a single 200 ms scale-in of the heading. `jsdom` is a test-only devDependency for the component tests | APPROVED |
 | 95 | Avatar colors | FNV-1a hash of the name, its top bits choosing one of the six existing avatar tokens (token values unchanged). The Sushi crew's seven people get five colors, with no pale blue | APPROVED |
 
 ## Milestones

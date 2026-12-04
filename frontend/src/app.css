@@ -405,16 +405,16 @@ button, input { font: inherit; color: inherit; }
 }
 
 /* --- W4: celebration when everyone's been asked (decision 94) ------------ */
-.celebrate-host { position: relative; }
-.confetti { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.confetti-piece {
-  position: absolute; top: 0; width: var(--space-2); height: var(--space-3);
-  opacity: 0; animation: confetti-fall 1000ms ease-out forwards;
+/* A full-window canvas above everything; clicks go straight through it. */
+.confetti-overlay {
+  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  pointer-events: none; z-index: 100;
 }
-@keyframes confetti-fall {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
-  100% { opacity: 0; transform: translate(var(--drift), var(--space-12)) rotate(270deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .confetti { display: none; }
+/* Reduced motion: no particles, one short scale-in of the 🎉 heading, the one
+   exception to "no animation" (approved by the owner). Only used in that mode.
+   A literal 200ms: --duration-base is 0ms under reduced motion. */
+.celebrate-pop { animation: celebrate-pop 200ms ease-out both; transform-origin: left center; }
+@keyframes celebrate-pop {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
 }
