@@ -678,3 +678,5 @@ Not fixed, for later (more than a small fix):
   left for after the demo.
 - Loading states were checked in code only (every page renders a `Loading` while its
   data is null); they flash too fast on localhost to capture.
+
+- 2026-12-03: Celebration made projector-visible (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
