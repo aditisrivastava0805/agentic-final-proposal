@@ -29,10 +29,19 @@ That one command runs everything: the Flask app on port 8000, and the mock payme
 service (`service.py`) as a subprocess on port 8001. Stop both with Ctrl-C. The
 startup lines print the app address, the inbox address, and where the service log is.
 
-Pick who you are ("Viewing as"), open a group, add an outing, and settle up. Settling
-up sends each payment request through `runner.py` to the mock service; each friend's
-requests show up on the service's read-only inbox page
-(`http://127.0.0.1:8001/inbox`).
+Pick who you are ("Viewing as"), open a group, add an outing, and settle up:
+
+- **Add an outing** is a 5-step flow: group, receipt (typed, or one of the
+  hand-checked sample receipts), a check against the printed total, who had what,
+  then review and Save. The draft survives a page refresh.
+- **The group hub** shows everyone's balance across the group's open outings and the
+  fewest payments that would settle them (for example "6 payments instead of 8").
+- **Settle up** locks those outings and sends each payment request through
+  `runner.py` to the mock service. The status page shows each request live, with
+  Resume if sending was interrupted. Each friend's requests show up on the service's
+  read-only inbox page (`http://127.0.0.1:8001/inbox`).
+- **After a settle-up** the app says "Everyone's been asked", not "All square":
+  it sends requests, and paying happens outside the app.
 
 ## Options
 
@@ -71,15 +80,19 @@ is a demo picker, not a login.
 ```
 
 The crash tests start the runner and the service as real subprocesses and kill them
-for real; the full run takes about 20 seconds.
+for real; the full run takes about 25 seconds.
 
 The frontend has its own tests (vitest), which need Node 24 and npm:
 
 ```
 cd frontend
 npm install
-npm test        # dollar parsing, formatting, request bodies, client keys, status labels
+npm test        # money parsing and formatting, request bodies, client keys, draft storage,
+                # status words, avatar colors, confetti physics and the celebration component
 ```
+
+Most frontend tests are plain functions. The celebration tests render the real React
+component in `jsdom`, a test-only dependency that isn't part of the built app.
 
 ## Changing the frontend
 
@@ -155,7 +168,12 @@ a request whose idempotency key was applied more than once `DUPLICATE`. See
 - **Inbox page added:** a read-only `GET /inbox` (Milestone 6). To keep the browser
   from blocking the runner's POST, the service became multi-threaded; the runner
   stays strictly sequential.
-- **Not built:** actions on the inbox (accept, pay, decline), accounts, real payments,
+- **Phase 2, the web app:** a Flask API and a React frontend on top of the unchanged
+  core (branch `web-app`). The app never splits or rounds money itself (every amount
+  comes from `split.py`) and never sends a request itself (only `runner.py` does). An
+  Approve carries a client key, so a double-click or a retried request creates one
+  settle-up. `service.py` gained one demo-only option, `--delay-ms`, off by default.
+- **Not built:** tracking whether people actually paid (stretch goal S1), actions on the inbox (accept, pay, decline), accounts, real payments,
   multiple currencies, multiple runners per database, token expiry, and events over
   10 people. Recovery covers process crashes only, not power loss or disk corruption.
 
