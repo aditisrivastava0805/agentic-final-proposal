@@ -170,6 +170,8 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         if len(ids) > MAX_MEMBERS:
             raise ApiError(f"A group can have at most {MAX_MEMBERS} people")
         conn = db()
+        if require_viewer(conn) not in ids:
+            raise ApiError("Include yourself in the group.", 403)
         with store.transaction(conn):
             group_id = store.insert_group(conn, name, ids)
         return jsonify(group_detail(conn, group_id)), 201
@@ -230,6 +232,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         check_keys(body, {"person_ids"}, set(), "invite")
         conn = db()
         ids = person_ids(conn, body["person_ids"], "person_ids")
+        require_member(conn, group_id)
         with store.transaction(conn):
             require_group(conn, group_id)
             current = {m["id"] for m in store.group_members(conn, group_id)}
@@ -287,6 +290,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         conn = db()
         body = json_body()
         outing, _names = checked_outing(conn, group_id, body)
+        require_member(conn, group_id)
         client_key = body.get("client_key")
         client_body = None
         if client_key is not None:
@@ -351,7 +355,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
                 raise ApiError("crash_on_step needs the app started with --demo")
             if not is_id(crash):
                 raise ApiError("crash_on_step must be a positive integer")
-        require_group(conn, group_id)
+        require_member(conn, group_id)
         client_body = canonical({"group_id": group_id,
                                  **{k: v for k, v in body.items() if k != "client_key"}})
 
@@ -415,7 +419,9 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         the service returns the saved response instead of a second request.
         Never armed with a crash (decision 27 would make it crash again)."""
         conn = db()
-        row, running, _steps = refreshed(conn, require_settle_up(conn, settle_up_id))
+        row = require_settle_up(conn, settle_up_id)
+        require_member(conn, row["group_id"])
+        row, running, _steps = refreshed(conn, row)
         if row["completed_at"]:
             raise ApiError("This settle-up already finished", 409)
         if running:
@@ -506,6 +512,32 @@ def require_group(conn, group_id):
     if group is None:
         raise ApiError("No such group", 404)
     return group
+
+
+# Decision 104: writes come from a member. The browser sends its "Viewing as"
+# person in X-Viewer-Id. This is a membership check, not authentication:
+# anyone can pick anyone (real login is X2). Reads stay open (decision 77).
+VIEWER_HEADER = "X-Viewer-Id"
+
+
+def require_viewer(conn):
+    """The viewer's person id from the header, or 403."""
+    raw = request.headers.get(VIEWER_HEADER, "")
+    if not (raw.isascii() and raw.isdigit() and raw[0] != "0") \
+            or not store.existing_person_ids(conn, [int(raw)]):
+        raise ApiError("Pick who you are (Viewing as) first.", 403)
+    return int(raw)
+
+
+def require_member(conn, group_id):
+    """404 for a missing group, 403 unless the viewer is one of its members.
+    Every route that changes a group calls this (S4's edit and delete must too)."""
+    require_group(conn, group_id)
+    viewer = require_viewer(conn)
+    if viewer not in {m["id"] for m in store.group_members(conn, group_id)}:
+        raise ApiError("You're not in this group. Switch Viewing as to a member to make changes.",
+                       403)
+    return viewer
 
 
 def checked_outing(conn, group_id, body):

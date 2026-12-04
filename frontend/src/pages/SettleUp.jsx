@@ -10,9 +10,9 @@ import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
-import { useViewer } from "../components/Viewer.jsx";
+import { NotMemberNote, useViewer } from "../components/Viewer.jsx";
 import { keyForBody } from "../settleup.js";
-import { paymentWords } from "../viewer.js";
+import { isMember, paymentWords } from "../viewer.js";
 
 export default function SettleUp() {
   const { id } = useParams();
@@ -82,6 +82,10 @@ export default function SettleUp() {
         </Card>
       </div>
     );
+  }
+
+  if (!isMember(g.members, viewerId)) {
+    return <div className="stack">{back}<NotMemberNote /></div>;
   }
 
   const count = b.payments.length;

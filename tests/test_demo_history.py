@@ -13,7 +13,8 @@ import pytest
 import app as app_module
 import split
 import store
-from test_app import api_receipt, client, db_path, group_id, people_ids  # noqa: F401
+from test_app import (api_receipt, client, db_path, group_id, people_ids,  # noqa: F401
+                      viewing_as)
 from test_insights import ROOMMATES, TWO
 
 
@@ -21,7 +22,7 @@ from test_insights import ROOMMATES, TWO
 def seeded(db_path):
     flask_app = app_module.create_app(db_path)
     assert app_module.seed_demo_history(db_path) is True
-    return flask_app.test_client()
+    return viewing_as(flask_app.test_client())
 
 
 def rows(db_path, sql, *args):
@@ -120,7 +121,8 @@ def test_seeded_settle_up_view_is_labeled_sample(seeded, db_path):
             for p in view["payments"]] == [
         (p["payer"], p["payee"], p["amount_cents"], "sample")
         for p in ROOMMATES["expected"]["settle_up_payments"][0]]
-    assert seeded.post(f"/api/settle-ups/{first}/resume").status_code == 409
+    kai = {"X-Viewer-Id": str(people_ids(seeded)["Kai"])}   # a member (decision 104)
+    assert seeded.post(f"/api/settle-ups/{first}/resume", headers=kai).status_code == 409
 
 
 def test_insights_api_for_roommates(seeded):

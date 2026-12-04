@@ -337,6 +337,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 101 | Awards | Card Down (fronted most outings), Always There (attended most), Big Appetite (highest average itemized share), Sharing Is Caring (on the most positive-price items with 2+ sharers; discounts and even splits don't count, so an evenly-splitting group never gets it), Netting Hero (a group award, no person: total saved ≥ 1). Only with ≥ 2 outings; an award whose best is 0 is left out; ties are co-winners, alphabetical; each has a one-line why built in Python. None about owing money | APPROVED |
 | 102 | Big Appetite display | Ranked by the exact average (Fraction) of a person's split.py share of each itemized receipt they ate from; the why shows total and count ("$105.54 across 5 itemized receipts"), so no money is rounded outside split.py | APPROVED |
 | 103 | Insights panel | A collapsed "Group insights" card at the bottom of the group hub; first open fetches. Stat tiles (total spent, average tip, payments saved), each settle-up's saving, per-person spend, and award cards with the emoji on a `--color-accent` badge (fill only). Hidden with no outings; "Awards appear after 2 outings" with one | APPROVED |
+| 104 | Membership check on writes | The frontend sends the "Viewing as" person in an `X-Viewer-Id` header on every request. Every write on a group (save outing, invite, Approve, Resume; S4's edit and delete must use the same `require_member`) answers 403 "You're not in this group. Switch Viewing as to a member to make changes." to a non-member, and 403 "Pick who you are (Viewing as) first." with no or an unknown viewer; nothing is written. Creating a group needs a viewer who is one of its members (403 "Include yourself in the group."). Reads, preview and receipt-total stay open (decision 77). The hub, Approve and status pages hide Add outing, Settle up, Approve and Resume for non-members and show the note instead; add-outing step 1 lists only the viewer's groups. **A membership check, not authentication**: anyone can still pick anyone (X2 replaces it). Phase-2 test clients send Alex by default | APPROVED |
 
 ## Milestones
 
@@ -384,7 +385,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **X1 (Group insights + awards): built on branch `stretch/insights`** (off the `demo-ready` tag); awaiting the owner's click-through. W1-W4 are done (W4's merge of `web-app` into `main` still awaits the owner).
+Current milestone: **X1 (Group insights + awards): built on branch `stretch/insights`** (off the `demo-ready` tag); plus the membership check on writes (decision 104); awaiting the owner's click-through. W1-W4 are done (W4's merge of `web-app` into `main` still awaits the owner).
 
 ## Known limitations (document, do not fix)
 
@@ -398,7 +399,9 @@ Current milestone: **X1 (Group insights + awards): built on branch `stretch/insi
   exponential.
 - Shares are equal among the people on an item; partial shares ("had a little") are not
   supported until S2.
-- "Viewing as" is not authentication: anyone can pick any name.
+- "Viewing as" is not authentication: anyone can pick any name. The membership check
+  on writes (decision 104) trusts the `X-Viewer-Id` header, so it stops honest mistakes,
+  not someone who sends a member's id on purpose.
 - Insights spend adds up each outing's own shares, while the hub rounds once across
   the open outings (decision 50), so the two can differ by a cent for a person.
 - If the app process is hard-killed while a runner is sending, the runner child keeps

@@ -12,9 +12,9 @@ import Card from "../components/Card.jsx";
 import InsightsPanel from "../components/InsightsPanel.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
-import { useViewer } from "../components/Viewer.jsx";
+import { NotMemberNote, useViewer } from "../components/Viewer.jsx";
 import { nothingOpenWords, outingStatusBadge } from "../settleup.js";
-import { paymentWords } from "../viewer.js";
+import { isMember, paymentWords } from "../viewer.js";
 
 export default function GroupHub() {
   const { id } = useParams();
@@ -48,6 +48,8 @@ export default function GroupHub() {
   const g = group.data;
   const b = balances.data;
   const add = () => navigate("/outings/new", { state: { groupId: g.id } });
+  // Decision 104: only members can change the group; everyone can read it.
+  const member = isMember(g.members, viewerId);
   const me = b.people.find((p) => p.id === viewerId);
   // You first, then everyone else by name (the API already sorts by name).
   const people = me ? [me, ...b.people.filter((p) => p !== me)] : b.people;
@@ -60,10 +62,12 @@ export default function GroupHub() {
           <h1 className="display">{g.name}</h1>
           <AvatarStack people={g.members} />
         </div>
-        <Button onClick={add}>Add an outing</Button>
+        {member && <Button onClick={add}>Add an outing</Button>}
       </header>
 
-      {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} />}
+      {!member && <NotMemberNote />}
+
+      {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} member={member} />}
 
       {g.outings.length === 0 ? (
         <Card>
@@ -84,7 +88,7 @@ export default function GroupHub() {
               </p>
             </Card>
           )}
-          <SettlePreview balances={b} viewerId={viewerId}
+          <SettlePreview balances={b} viewerId={viewerId} member={member}
             onSettle={b.unfinished_settle_up ? null : () => navigate(`/groups/${g.id}/settle-up`)} />
           <h2 className="heading section-title">Everyone's balance</h2>
           <Card>
@@ -155,7 +159,7 @@ function NothingOpen({ settleUps }) {
 }
 
 /** A settle-up that hasn't finished: still sending, or stopped and waiting for Resume. */
-function SettlingCard({ settleUp }) {
+function SettlingCard({ settleUp, member }) {
   const sending = settleUp.state === "sending";
   return (
     <Card className="stack-tight">
@@ -173,7 +177,7 @@ function SettlingCard({ settleUp }) {
       </p>
       {/* Secondary: "Add an outing" is this page's one primary button (DESIGN.md). */}
       <Link className="btn btn-secondary" to={`/settle-ups/${settleUp.id}`}>
-        {sending ? "Watch it send" : "Resume"}
+        {sending || !member ? "Watch it send" : "Resume"}
       </Link>
     </Card>
   );
@@ -208,7 +212,7 @@ function PastSettleUps({ settleUps }) {
   );
 }
 
-function SettlePreview({ balances: b, viewerId, onSettle }) {
+function SettlePreview({ balances: b, viewerId, member, onSettle }) {
   const count = b.payments.length;
   const separately = b.payments_if_settled_separately_count;
   return (
@@ -237,9 +241,14 @@ function SettlePreview({ balances: b, viewerId, onSettle }) {
           </p>
         </>
       )}
-      <Button variant="secondary" onClick={onSettle ?? undefined} disabled={!onSettle}>Settle up</Button>
-      {!onSettle && (
-        <p className="muted small">You can settle these once the settle-up above has finished.</p>
+      {/* Decision 104: only members settle up; the note above says why. */}
+      {member && (
+        <>
+          <Button variant="secondary" onClick={onSettle ?? undefined} disabled={!onSettle}>Settle up</Button>
+          {!onSettle && (
+            <p className="muted small">You can settle these once the settle-up above has finished.</p>
+          )}
+        </>
       )}
     </Card>
   );
