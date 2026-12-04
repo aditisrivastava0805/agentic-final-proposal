@@ -815,3 +815,46 @@ the old doc disagreed with that run:
   typed.
 
 No code changes. pytest 284 and vitest 154, unchanged.
+
+## 2026-12-04: S-A Mark as paid (`d7152e7`)
+
+**What was built.** On branch `stretch/mark-paid`, off `main` at `1d19b35`. A
+delivered payment request can be marked paid by its payer or its payee, and undone,
+so a group can finally reach "All square" after a settle-up. Marks live in a new
+STRICT `payment_marks` table in `app.db`, keyed by (settle-up, runner step position).
+The routes are `PUT` and `DELETE /api/settle-ups/<id>/payments/<position>/paid`. The hub
+says "Waiting on payments · N of M paid" and lists the requests still open, each with
+Mark paid. The last mark turns it into "All square" with the existing confetti, once.
+The status page shows "✓ Paid" with who marked it. Outing detail shows a "paid" badge
+and "Everyone's paid". Nothing in `split.py`, `runner.py` or `service.py` changed.
+
+**Why no client key here.** Approve *creates* a settle-up, so a repeat needs a key to
+recognize itself (decision 51). Marking paid only *sets a state*, and the URL names that
+state. Sending "this is paid" twice leaves it paid, and the table's primary key allows
+one row per payment, so idempotency comes from the shape of the request itself.
+
+**Why no balance changes.** An outing leaves the running balances as soon as it is
+approved into a settle-up (decision 81), so paid marks only change the after-settle-up
+wording. No new money math anywhere.
+
+**Owner decisions.** 106-112 approved as recommended: current-state table; PUT/DELETE
+with no client key; payer or payee only, either can undo; seeded samples excluded from
+"N of M" and refused; group-wide count; the waiting line also shown in the hub header
+when open outings exist; outing detail wording. The owner hand-wrote
+`tests/fixtures/groups/group_two_outings_paid.json`: Blair, Casey, Emery and Gray
+paid, with Drew ($21.22) and Finley ($17.99) still open, and Gray refused on Drew's
+payment. The app matched it on the first run, and again over real HTTP against a live
+app.
+
+**Things found on the way.**
+- The existing hub component tests mock the balances API without the new fields, and
+  the hub crashed on `unpaid_payments.length`. The hub now treats missing progress
+  fields as empty, so those tests pass unchanged.
+- An existing vitest test pins decision 87's old wording (`nothingOpenWords(6)` =
+  "Everyone's been asked"). To keep existing tests unchanged, the hub and Home use a new
+  `paymentsWords(sent, paid)`. The old function stays for the zero-payment case, and
+  its >0 branch is no longer used by any page (left for the owner to retire).
+- Home's `requests_sent_count` used to include seeded settle-ups. It now excludes them
+  (decision 109); no test depended on it.
+
+pytest 294 (was 284), vitest 165 (was 154).
