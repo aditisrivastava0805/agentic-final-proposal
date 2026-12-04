@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api.js";
 import { emptyReceipt, tryApiOuting } from "../../draft.js";
-import { newKey } from "../../key.js";
+import { clearDraft } from "../../draftStore.js";
+import { keyForBody } from "../../settleup.js";
 import Button from "../../components/Button.jsx";
 import Card from "../../components/Card.jsx";
 import Money from "../../components/Money.jsx";
@@ -13,14 +14,22 @@ import { PersonBreakdown, ReceiptSummary } from "../../components/OutingParts.js
 import StepHeader, { StepFooter } from "../../components/StepHeader.jsx";
 import { ErrorMessage, Loading } from "../../components/States.jsx";
 
-export default function StepReview({ draft, setDraft, group, goTo }) {
+export default function StepReview({ draft, setDraft, group, goTo, saveKey, setSaveKey }) {
   const navigate = useNavigate();
   const built = useMemo(() => tryApiOuting(draft), [draft]);
   const bodyText = built.body ? JSON.stringify(built.body) : null;
   // Decision 59: one key per version of the outing. A double-click or a retry
   // sends the same key and the server returns the outing it already saved;
   // a changed draft gets a new key, so it isn't refused as a different body.
-  const clientKey = useMemo(() => newKey(), [bodyText]);
+  // The key is made here, before any click, so two clicks in one tick read the
+  // same one. It lives with the draft in sessionStorage (decision 89), so a
+  // refresh after a lost response reuses it too.
+  useEffect(() => {
+    if (bodyText === null) return;
+    const next = keyForBody(saveKey, JSON.parse(bodyText));
+    if (next !== saveKey) setSaveKey(next);
+  }, [bodyText, saveKey, setSaveKey]);
+  const clientKey = saveKey !== null && saveKey.body === bodyText ? saveKey.key : null;
   const [preview, setPreview] = useState({ view: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -43,6 +52,7 @@ export default function StepReview({ draft, setDraft, group, goTo }) {
     try {
       const outing = await api(`/groups/${draft.groupId}/outings`,
                                { method: "POST", body: { ...JSON.parse(bodyText), client_key: clientKey } });
+      clearDraft();
       navigate(`/outings/${outing.id}`, { state: { saved: true } });
     } catch (e) {
       setSaveError(e.message);
@@ -110,7 +120,7 @@ export default function StepReview({ draft, setDraft, group, goTo }) {
       {saveError && <ErrorMessage message={saveError} />}
       <StepFooter>
         <Button variant="secondary" onClick={() => goTo(4)}>Back</Button>
-        <Button onClick={save} disabled={!view || built.error !== null || saving}>{saving ? "Saving…" : "Save outing"}</Button>
+        <Button onClick={save} disabled={!view || built.error !== null || clientKey === null || saving}>{saving ? "Saving…" : "Save outing"}</Button>
       </StepFooter>
     </div>
   );

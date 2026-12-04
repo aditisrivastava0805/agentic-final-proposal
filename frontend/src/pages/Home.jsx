@@ -1,4 +1,5 @@
-// Home: your groups, each with your net balance across its unsettled outings.
+// Home: your groups, each with your net balance across its unsettled outings,
+// or "Everyone's been asked" once a settle-up has sent its requests (decision 87).
 
 import { Link, useNavigate } from "react-router-dom";
 import { useApi } from "../api.js";
@@ -8,6 +9,7 @@ import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { WhoAreYou, useViewer } from "../components/Viewer.jsx";
+import { nothingOpenWords } from "../settleup.js";
 
 export default function Home() {
   const { people, viewer } = useViewer();
@@ -54,7 +56,10 @@ function YourGroups({ viewer }) {
           ) : g.unfinished_settle_up_id !== null && g.unsettled_outing_count === 0 ? (
             <p className="muted">Sending requests for the last settle-up…</p>
           ) : g.unsettled_outing_count === 0 ? (
-            <p className="display muted">All square</p>
+            <div className="stack-tight">
+              <p className="heading">{nothingOpenWords(g.requests_sent_count).title}</p>
+              <p className="muted small">{nothingOpenWords(g.requests_sent_count).text}</p>
+            </div>
           ) : (
             <div className="row-between">
               <BigBalance cents={g.balance_cents} />

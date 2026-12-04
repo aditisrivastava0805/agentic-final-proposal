@@ -397,3 +397,9 @@ button, input { font: inherit; color: inherit; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* "Picked up your draft" above the add-outing flow (decision 89) */
+.restored-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}

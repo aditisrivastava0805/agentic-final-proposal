@@ -50,8 +50,9 @@ Home → **Sushi crew** → **Add an outing**.
   Alex). Type the printed total, **131.66**. Next.
 - **Step 3.** "✓ Matches the receipt total": items, tax and tip add up to what's
   printed. Next.
-- **Step 4.** Who had what is already filled in from the sample. Point at the live
-  per-person totals. Next.
+- **Step 4.** Who had what is already filled in from the sample. Point at "Each
+  person's share so far". Optional: refresh the page; the draft comes back where you
+  left it. Next.
 - **Step 5.** Review, then **Save outing**. Nothing is sent: saving an outing never
   sends anything.
 
@@ -108,6 +109,10 @@ Back on the status page, **Resume**.
   request`. That's the service recognizing Drew's key and returning its saved answer.
 - The inbox: **Alex received 6 requests**, one per person, and none is marked
   `DUPLICATE`. Drew was asked for $21.22 once.
+
+Back on the hub: **Everyone's been asked**, "Waiting on payments". Not "All square":
+the app sent requests; the money itself moves outside the app. Open Sushi night:
+"Blair's share: $28.53 · requested", and Alex, who is owed, has no badge.
 
 *Say:* exactly-once is at-least-once delivery (the sender retries) plus deduplication
 (the service remembers keys). Neither side manages it alone; the terminal demo's

@@ -9,6 +9,14 @@ import { centsToInput, parseDollars } from "./money.js";
 let lastRowId = 0;
 const rowId = () => ++lastRowId; // stable React keys for item rows; never sent
 
+/** After restoring a saved draft (decision 89): new rows must not reuse a
+ *  restored row's id, or two rows would share a React key and an error slot. */
+export function reserveRowIds(draft) {
+  for (const receipt of draft.receipts) {
+    for (const item of receipt.items) lastRowId = Math.max(lastRowId, item.rowId);
+  }
+}
+
 export function emptyItem() {
   return { rowId: rowId(), name: "", price: "", sharedBy: [] };
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, useApi } from "../../api.js";
 import { emptyReceipt } from "../../draft.js";
+import { clearDraft } from "../../draftStore.js";
 import { AvatarStack } from "../../components/Avatar.jsx";
 import Button from "../../components/Button.jsx";
 import Card from "../../components/Card.jsx";
@@ -82,7 +83,7 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
       </Card>
 
       <StepFooter>
-        <Button variant="secondary" onClick={() => navigate("/")}>Cancel</Button>
+        <Button variant="secondary" onClick={() => { clearDraft(); navigate("/"); }}>Cancel</Button>
         <Button onClick={next}>Next</Button>
       </StepFooter>
     </div>

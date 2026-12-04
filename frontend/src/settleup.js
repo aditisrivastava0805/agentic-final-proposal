@@ -43,9 +43,32 @@ export function keyForBody(previous, body, make = newKey) {
   return { body: text, key: make() };
 }
 
-/** How an outing's settle-up status reads (decision 81). */
+/** How an outing's settle-up status reads (decisions 81, 87). "Settled" in
+ *  the API means its requests were all delivered; the money itself moves
+ *  outside the app, so the words stop at "sent". */
 export function outingStatusBadge(status) {
-  if (status === "settling") return { label: "Being settled", tone: "pending" };
-  if (status === "settled") return { label: "Settled", tone: "settled" };
+  if (status === "settling") return { label: "Sending requests", tone: "pending" };
+  if (status === "settled") return { label: "Requests sent", tone: "settled" };
   return null;
+}
+
+/** A group with nothing open, after its settle-ups finished (decision 87).
+ *  requestsSent: payment requests those settle-ups sent. With none, nobody
+ *  owed anyone, so "All square" is true; otherwise people have only been asked. */
+export function nothingOpenWords(requestsSent) {
+  if (requestsSent === 0) {
+    return { title: "All square", text: "Every outing evened out. Nobody needed to pay anyone." };
+  }
+  return {
+    title: "Everyone's been asked",
+    text: "Waiting on payments: paying happens outside the app.",
+  };
+}
+
+/** The badge beside a person on a locked outing (decision 88): "requested" only
+ *  for people who were sent a request in the settle-up, since it nets every
+ *  outing in it. Others (like the person who's owed) get no badge. */
+export function lockedPersonBadge(personId, settleUp, settled) {
+  if (!settleUp?.requested_person_ids.includes(personId)) return null;
+  return settled ? { label: "requested", tone: "settled" } : { label: "sending", tone: "pending" };
 }

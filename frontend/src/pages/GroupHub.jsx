@@ -12,7 +12,7 @@ import Card from "../components/Card.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
-import { outingStatusBadge } from "../settleup.js";
+import { nothingOpenWords, outingStatusBadge } from "../settleup.js";
 import { paymentWords } from "../viewer.js";
 
 export default function GroupHub() {
@@ -69,12 +69,9 @@ export default function GroupHub() {
           <EmptyState emoji="🍣" text="No outings yet. Add your first one!" />
         </Card>
       ) : b.unsettled_outing_count === 0 ? (
-        // "All square" only once nothing is still being sent (decision 81).
-        !b.unfinished_settle_up && (
-          <Card>
-            <EmptyState emoji="🎉" text="All square! Every outing is settled up." />
-          </Card>
-        )
+        // Only once nothing is still being sent (decision 81), and "All square"
+        // only if no requests went out (decision 87).
+        !b.unfinished_settle_up && <NothingOpen settleUps={b.settle_ups} />
       ) : (
         <>
           {me && (
@@ -140,6 +137,20 @@ export default function GroupHub() {
   );
 }
 
+/** Every outing is in a finished settle-up. Requests sent isn't money paid. */
+function NothingOpen({ settleUps }) {
+  const sent = settleUps.filter((s) => s.state === "completed")
+    .reduce((n, s) => n + s.payment_count, 0);   // a count of requests, not money
+  const words = nothingOpenWords(sent);
+  return (
+    <Card>
+      <EmptyState emoji={sent === 0 ? "🎉" : "📨"} text={words.title}>
+        <p className="muted">{words.text}</p>
+      </EmptyState>
+    </Card>
+  );
+}
+
 /** A settle-up that hasn't finished: still sending, or stopped and waiting for Resume. */
 function SettlingCard({ settleUp }) {
   const sending = settleUp.state === "sending";
@@ -176,7 +187,7 @@ function PastSettleUps({ settleUps }) {
             <li key={s.id}>
               <Link className="line line-link" to={`/settle-ups/${s.id}`}>
                 <span className="line-name">
-                  Settled up
+                  Requests sent
                   <span className="muted small">
                     {" · "}{new Date(s.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </span>

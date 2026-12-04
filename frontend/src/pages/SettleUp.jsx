@@ -61,7 +61,7 @@ export default function SettleUp() {
       <div className="stack">
         {back}
         <Card>
-          <EmptyState emoji="🎉" text="Nothing to settle: every outing is already settled up.">
+          <EmptyState emoji="🎉" text="Nothing to settle: every outing is already in a settle-up.">
             <Link className="btn btn-primary" to={`/groups/${g.id}`}>Back to the group</Link>
           </EmptyState>
         </Card>

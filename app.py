@@ -197,11 +197,16 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             view = group_balances(conn, g["id"])
             mine = next(p for p in view["people"] if p["id"] == person_id)
             unfinished = store.unfinished_settle_up(conn, g["id"])
+            # Decision 87: requests sent by finished settle-ups. Paying happens
+            # outside the app, so Home says "Everyone's been asked", not "All square".
+            sent = sum(s["payment_count"] for s in store.group_settle_ups(conn, g["id"])
+                       if s["completed_at"])
             result.append({"id": g["id"], "name": g["name"],
                            "members": store.group_members(conn, g["id"]),
                            "outing_count": g["outing_count"],
                            "unsettled_outing_count": view["unsettled_outing_count"],
                            "unfinished_settle_up_id": unfinished and unfinished["id"],
+                           "requests_sent_count": sent,
                            "balance_cents": mine["balance_cents"]})
         return jsonify(result)
 
@@ -756,9 +761,20 @@ def saved_outing_view(conn, outing_id):
         "settled" if settle_up["completed_at"] else "settling")
     return {"id": outing_id, "group": group, "created_at": outing["created_at"],
             "status": status,
-            "settle_up": settle_up and {"id": settle_up["id"],
-                                        "completed_at": settle_up["completed_at"]},
+            "settle_up": settle_up and {
+                "id": settle_up["id"], "completed_at": settle_up["completed_at"],
+                # Decision 88: who was sent a request in that settle-up. It nets
+                # every outing in it, so this outing's balance isn't what was asked.
+                "requested_person_ids": requested_ids(settle_up, names)},
             **view}
+
+
+def requested_ids(settle_up, names):
+    """The people asked to pay in a settle-up: the payers of split.py's payments
+    for its stored event, the same list the runner sends (decision 11)."""
+    ids = {name: pid for pid, name in names.items()}
+    payers = {payer for payer, _, _ in split.split(json.loads(settle_up["event_json"]))}
+    return sorted(ids[name] for name in payers)
 
 
 def outing_view(outing, names, receipt_ids):

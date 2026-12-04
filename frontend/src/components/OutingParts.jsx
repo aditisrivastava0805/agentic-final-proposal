@@ -6,6 +6,7 @@ import BalanceBadge from "./BalanceBadge.jsx";
 import Card from "./Card.jsx";
 import Money from "./Money.jsx";
 import { formatCents } from "../money.js";
+import { lockedPersonBadge } from "../settleup.js";
 
 /** Decision 53: warn when items + tax + tip don't match the printed total. */
 export function TotalCheck({ matches, printed, computed }) {
@@ -58,43 +59,58 @@ export function ReceiptSummary({ receipt, actions }) {
   );
 }
 
-/** Decision 61: share, paid and balance from split.py, plus what each person had. */
-export function PersonBreakdown({ people, showReceipt }) {
+/** Decision 61: share, paid and balance from split.py, plus what each person had.
+ *  locked ({settleUp, settled}): the outing is in a settle-up (decision 88). Its
+ *  requests were netted across outings, so instead of "owes" each card says
+ *  "Blair's share: $28.53", with "requested" for people who were sent one. */
+export function PersonBreakdown({ people, showReceipt, locked = null }) {
   return (
     <ul className="people">
-      {people.map((p) => (
-        <li key={p.id}>
-          <Card className="person">
-            <div className="row-between">
-              <span className="person-name"><Avatar name={p.name} /> {p.name}</span>
-              <BalanceBadge cents={p.balance_cents} />
-            </div>
-            <dl className="figures">
-              <div><dt>Share</dt><dd><Money cents={p.share_cents} /></dd></div>
-              <div><dt>Paid</dt><dd><Money cents={p.paid_cents} /></dd></div>
-            </dl>
-            {p.items.length > 0 && (
-              <details className="had">
-                <summary>What {p.name} had ({p.items.length})</summary>
-                <ul>
-                  {p.items.map((item, i) => (
-                    <li key={i} className="line small">
-                      <span className="line-name">
-                        {item.name}
-                        {showReceipt && <span className="muted"> · {item.receipt}</span>}
-                      </span>
-                      <span className="muted">
-                        <Money cents={item.price_cents} />
-                        {item.split_ways > 1 ? `, split ${item.split_ways} ways` : ", just them"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </Card>
-        </li>
-      ))}
+      {people.map((p) => {
+        const badge = locked && lockedPersonBadge(p.id, locked.settleUp, locked.settled);
+        return (
+          <li key={p.id}>
+            <Card className="person">
+              {locked ? (
+                <div className="row-between">
+                  <span className="person-name">
+                    <Avatar name={p.name} /> {p.name}'s share: <Money cents={p.share_cents} />
+                  </span>
+                  {badge && <span className={`badge badge-${badge.tone}`}>{badge.label}</span>}
+                </div>
+              ) : (
+                <div className="row-between">
+                  <span className="person-name"><Avatar name={p.name} /> {p.name}</span>
+                  <BalanceBadge cents={p.balance_cents} />
+                </div>
+              )}
+              <dl className="figures">
+                {!locked && <div><dt>Share</dt><dd><Money cents={p.share_cents} /></dd></div>}
+                <div><dt>Paid</dt><dd><Money cents={p.paid_cents} /></dd></div>
+              </dl>
+              {p.items.length > 0 && (
+                <details className="had">
+                  <summary>What {p.name} had ({p.items.length})</summary>
+                  <ul>
+                    {p.items.map((item, i) => (
+                      <li key={i} className="line small">
+                        <span className="line-name">
+                          {item.name}
+                          {showReceipt && <span className="muted"> · {item.receipt}</span>}
+                        </span>
+                        <span className="muted">
+                          <Money cents={item.price_cents} />
+                          {item.split_ways > 1 ? `, split ${item.split_ways} ways` : ", just them"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </Card>
+          </li>
+        );
+      })}
     </ul>
   );
 }

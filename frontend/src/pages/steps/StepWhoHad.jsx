@@ -1,4 +1,4 @@
-// Step 4: tap who had each item. Running totals come from the preview API,
+// Step 4: tap who had each item. Each person's share so far comes from the preview API,
 // and only once every item has someone (decision 67).
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -109,7 +109,7 @@ function LiveTotals({ draft, waiting, even }) {
 
   return (
     <Card className="live-totals" aria-live="polite">
-      <h2 className="heading">Running totals</h2>
+      <h2 className="heading">Each person's share so far</h2>
       {waiting > 0 ? (
         <p className="muted">
           {even ? "Tap who's splitting it to see the totals."

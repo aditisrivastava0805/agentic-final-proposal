@@ -66,7 +66,8 @@ export default function OutingDetail() {
       {o.receipts.map((r, i) => <ReceiptSummary key={i} receipt={r} />)}
 
       <h2 className="heading section-title">Everyone's share</h2>
-      <PersonBreakdown people={o.people} showReceipt={many} />
+      <PersonBreakdown people={o.people} showReceipt={many}
+                       locked={o.settle_up && { settleUp: o.settle_up, settled: o.status === "settled" }} />
 
       {toast && <Toast message={toast} onDone={dismiss} />}
     </div>
@@ -80,11 +81,15 @@ function NextStep({ outing }) {
     const settled = outing.status === "settled";
     return (
       <Card className="next-step">
-        <h2 className="heading">{settled ? "Settled up ✓" : "Being settled up"}</h2>
+        <h2 className="heading">{settled ? "Everyone's been asked" : "Sending requests"}</h2>
         <p className="muted">
           {settled
-            ? "Everyone has been asked for their share. This outing is locked."
+            ? "Waiting on payments: paying happens outside the app. This outing is locked."
             : "This outing is part of a settle-up that's still sending. It's locked now."}
+        </p>
+        <p className="muted small">
+          Requests were netted with the group's other outings in this settle-up, so they
+          aren't the same as the shares below.
         </p>
         <Link className="btn btn-secondary" to={`/settle-ups/${outing.settle_up.id}`}>
           See the settle-up

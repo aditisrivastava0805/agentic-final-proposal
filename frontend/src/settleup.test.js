@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { headline, keyForBody, outingStatusBadge, paymentBadge, shouldPoll } from "./settleup.js";
+import {
+  headline, keyForBody, lockedPersonBadge, nothingOpenWords, outingStatusBadge, paymentBadge, shouldPoll,
+} from "./settleup.js";
 
 describe("paymentBadge", () => {
   test("each API status has its own label and style", () => {
@@ -50,6 +52,30 @@ describe("keyForBody", () => {
 
 test("outingStatusBadge", () => {
   expect(outingStatusBadge("open")).toBeNull();
-  expect(outingStatusBadge("settling")).toEqual({ label: "Being settled", tone: "pending" });
-  expect(outingStatusBadge("settled")).toEqual({ label: "Settled", tone: "settled" });
+  expect(outingStatusBadge("settling")).toEqual({ label: "Sending requests", tone: "pending" });
+  expect(outingStatusBadge("settled")).toEqual({ label: "Requests sent", tone: "settled" });
+});
+
+describe("nothingOpenWords (decision 87)", () => {
+  test("after requests went out it never says All square", () => {
+    const words = nothingOpenWords(6);
+    expect(words.title).toBe("Everyone's been asked");
+    expect(words.text).toMatch(/Waiting on payments/);
+    expect(JSON.stringify(words)).not.toMatch(/All square/);
+  });
+  test("only zero-payment settle-ups are All square", () => {
+    expect(nothingOpenWords(0).title).toBe("All square");
+  });
+});
+
+describe("lockedPersonBadge (decision 88)", () => {
+  const settleUp = { id: 1, requested_person_ids: [2, 5] };
+  test("people sent a request read requested, or sending while it sends", () => {
+    expect(lockedPersonBadge(2, settleUp, true)).toEqual({ label: "requested", tone: "settled" });
+    expect(lockedPersonBadge(5, settleUp, false)).toEqual({ label: "sending", tone: "pending" });
+  });
+  test("people who weren't asked (the one who's owed) get no badge", () => {
+    expect(lockedPersonBadge(1, settleUp, true)).toBeNull();
+    expect(lockedPersonBadge(1, null, true)).toBeNull();
+  });
 });

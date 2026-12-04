@@ -18,7 +18,7 @@ import pytest
 
 import app as app_module
 import store
-from test_app import group_id
+from test_app import group_id, people_ids
 from test_balances import GROUP_FIXTURE, get_balances, home, post_group_fixture
 
 EXPECTED = GROUP_FIXTURE["expected"]["payments"]
@@ -106,6 +106,28 @@ def test_settle_up_sends_exactly_the_fixtures_payments(tmp_path, app_and_client,
     assert all(p["request_id"] for p in view["payments"])
     assert view["inbox_url"] == service.url + "/inbox"
     assert "log" not in view   # demo only
+
+
+def test_after_settling_home_counts_requests_and_outings_name_who_was_asked(app_and_client):
+    """Decisions 87 and 88: after a settle-up, Home knows requests went out (so it
+    can say "Everyone's been asked", not "All square"), and an outing names the
+    people who were sent a request. The settle-up nets both outings, so Alex,
+    who had tacos but is owed overall, was not asked."""
+    flask_app, client = app_and_client
+    gid = post_group_fixture(client)
+    assert home(client, "Alex")["Sushi crew"]["requests_sent_count"] == 0
+    outing_ids = open_outing_ids(client, gid)
+    sid = approve(client, gid).get_json()["id"]
+
+    finish(flask_app, client, sid)
+    assert home(client, "Alex")["Sushi crew"]["requests_sent_count"] == len(EXPECTED)
+    ids = people_ids(client)
+    asked = sorted(ids[p["payer"]] for p in EXPECTED)
+    for outing_id in outing_ids:
+        settle_up = client.get(f"/api/outings/{outing_id}").get_json()["settle_up"]
+        assert settle_up["id"] == sid
+        assert settle_up["requested_person_ids"] == asked
+    assert ids["Alex"] not in asked
 
 
 def test_after_settling_the_group_is_all_square(app_and_client):
