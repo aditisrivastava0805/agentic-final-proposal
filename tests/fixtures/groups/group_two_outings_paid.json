@@ -1,0 +1,23 @@
+{
+  "description": "Blair and Emery mark their own payments; Alex marks Casey's and Gray's as received. Drew and Finley haven't paid, so 4 of 6 are paid and their two requests stay open ($21.22 + $17.99 = $39.21 Alex is still waiting on). Gray, a member who is neither side, tries to mark Drew's and is refused.",
+  "group": "group_two_outings.json",
+  "marks": [
+    {"payer": "Blair", "payee": "Alex", "marked_by": "Blair"},
+    {"payer": "Casey", "payee": "Alex", "marked_by": "Alex"},
+    {"payer": "Emery", "payee": "Alex", "marked_by": "Emery"},
+    {"payer": "Gray",  "payee": "Alex", "marked_by": "Alex"}
+  ],
+  "expected": {
+    "requests_sent_count": 6,
+    "paid_count": 4,
+    "hub_title": "Waiting on payments · 4 of 6 paid",
+    "still_open": [
+      {"payer": "Drew",   "payee": "Alex", "amount_cents": 2122},
+      {"payer": "Finley", "payee": "Alex", "amount_cents": 1799}
+    ],
+    "refused": [
+      {"payer": "Drew", "payee": "Alex", "marked_by": "Gray", "status": 403}
+    ],
+    "after_marking_the_rest": {"paid_count": 6, "hub_title": "All square"}
+  }
+}

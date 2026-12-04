@@ -14,6 +14,7 @@ export function paymentBadge(status) {
     case "delivered": return { label: "✓ Delivered", tone: "delivered" };
     case "unconfirmed": return { label: "Not confirmed", tone: "failed" };
     case "sample": return { label: "Sample, never sent", tone: "settled" };
+    case "paid": return { label: "✓ Paid", tone: "delivered" };   // S-A
     default: return { label: status, tone: "pending" };
   }
 }
@@ -72,6 +73,8 @@ export function nothingOpenWords(requestsSent) {
  *  outing in it. Others (like the person who's owed) get no badge. */
 export function lockedPersonBadge(personId, settleUp, settled) {
   if (!settleUp?.requested_person_ids.includes(personId)) return null;
+  // S-A (decision 112): every request this person was sent is marked paid.
+  if (settleUp.paid_person_ids?.includes(personId)) return { label: "paid", tone: "delivered" };
   return settled ? { label: "requested", tone: "settled" } : { label: "sending", tone: "pending" };
 }
 
@@ -83,4 +86,47 @@ export function lockedPersonBadge(personId, settleUp, settled) {
 export function justFinished(previousState, view) {
   return (previousState === "sending" || previousState === "interrupted")
     && view?.state === "completed" && view.payment_count > 0;
+}
+
+// --- S-A: mark as paid (decisions 106-112) ---------------------------------------
+
+/** The hub's and Home's words once nothing is open (decisions 87, 109): the
+ *  requests that finished settle-ups sent, and how many were marked paid.
+ *  Counts only, no money. */
+export function paymentsWords(requestsSent, paidCount) {
+  if (requestsSent === 0) return nothingOpenWords(0);
+  if (paidCount >= requestsSent) return { title: "All square", text: "Everyone's paid up." };
+  return {
+    title: `Waiting on payments · ${paidCount} of ${requestsSent} paid`,
+    text: "Paying happens outside the app. Whoever pays, or gets paid back, marks it paid here.",
+  };
+}
+
+/** Only the two people in a request can mark it paid or undo it (decision 108). */
+export function canMarkPaid(payment, viewerId) {
+  return viewerId !== null && viewerId !== undefined
+    && (payment.payer.id === viewerId || payment.payee.id === viewerId);
+}
+
+/** A group is all square once nothing is open, nothing is sending, and every
+ *  request its settle-ups sent is marked paid (decision 109). */
+export function groupAllSquare(balances) {
+  return balances.unsettled_outing_count === 0 && !balances.unfinished_settle_up
+    && balances.paid_count >= balances.requests_sent_count;
+}
+
+/** Celebrate (decision 94's confetti) only when this page saw the group
+ *  waiting on payments and now sees it all square: a mark made here, never
+ *  a refresh or a later visit. */
+export function justAllSquare(previous, balances) {
+  return Boolean(previous) && previous.requests_sent_count > 0
+    && !groupAllSquare(previous) && previous.paid_count < previous.requests_sent_count
+    && balances.requests_sent_count > 0 && groupAllSquare(balances);
+}
+
+/** The id to remember the all-square celebration by: the newest finished
+ *  settle-up, so the same moment is celebrated once per tab. */
+export function allSquareKey(balances) {
+  const done = balances.settle_ups.filter((s) => s.state === "completed" && !s.seeded);
+  return done.length ? `paid:${Math.max(...done.map((s) => s.id))}` : null;
 }

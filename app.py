@@ -120,11 +120,62 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         return build_settle_up_view(conn, row, running, steps, demo, inbox_url,
                                     data_dir / row["run_db"])
 
+    def payment_progress(conn, group_id):
+        """S-A (decisions 109, 110): the requests the group's finished, live
+        settle-ups sent, how many are marked paid, and the ones still open
+        (oldest settle-up first, then step order). Seeded samples are left
+        out: they were never sent and can't be marked. No money math: the
+        open list copies each step's amount from the runner's database."""
+        ids = {p["name"]: p["id"] for p in store.list_people(conn)}
+        sent, paid, unpaid = 0, 0, []
+        for row in reversed(store.group_settle_ups(conn, group_id)):
+            if not row["completed_at"] or row["seeded"]:
+                continue
+            marks = store.payment_marks(conn, row["id"])
+            sent += row["payment_count"]
+            paid += len(marks)
+            for s in settleup.read_steps(data_dir / row["run_db"]):
+                if s["position"] not in marks:
+                    unpaid.append({"settle_up_id": row["id"], "position": s["position"],
+                                   "payer": {"id": ids.get(s["payer"]), "name": s["payer"]},
+                                   "payee": {"id": ids.get(s["payee"]), "name": s["payee"]},
+                                   "amount_cents": s["amount_cents"]})
+        return {"requests_sent_count": sent, "paid_count": paid, "unpaid_payments": unpaid}
+
+    def set_paid(settle_up_id, position, paid):
+        """Mark (paid=True) or unmark a payment (decisions 106-108). The URL
+        names the end state, so a repeat lands in the same state: a double
+        click or a retried request changes nothing more. Every check runs
+        under the write lock, and a refusal writes nothing."""
+        conn = db()
+        row = require_settle_up(conn, settle_up_id)
+        viewer = require_member(conn, row["group_id"])
+        with store.transaction(conn):
+            if row["seeded"]:
+                raise ApiError("Sample settle-ups can't be marked paid.", 409)
+            steps = settleup.read_steps(data_dir / row["run_db"])
+            step = next((s for s in steps if s["position"] == position), None)
+            if step is None and not 1 <= position <= row["payment_count"]:
+                raise ApiError("No such payment", 404)
+            if step is not None:
+                ids = {p["name"]: p["id"] for p in store.list_people(conn)}
+                if viewer not in (ids.get(step["payer"]), ids.get(step["payee"])):
+                    raise ApiError(f"Only {step['payer']} or {step['payee']}"
+                                   " can mark this payment.", 403)
+            if step is None or step["status"] != "COMPLETED":
+                raise ApiError("Only delivered requests can be marked paid.", 409)
+            if paid:
+                store.mark_paid(conn, settle_up_id, position, viewer)
+            else:
+                store.unmark_paid(conn, settle_up_id, position)
+        return jsonify(settle_up_view(conn, store.get_settle_up(conn, settle_up_id)))
+
     def settle_up_summary(conn, row):
         row, running, _steps = refreshed(conn, row)
         return {"id": row["id"], "created_at": row["created_at"],
                 "completed_at": row["completed_at"], "payment_count": row["payment_count"],
-                "state": settle_up_state(row, running), "seeded": bool(row["seeded"])}
+                "state": settle_up_state(row, running), "seeded": bool(row["seeded"]),
+                "paid_count": len(store.payment_marks(conn, row["id"]))}
 
     def db():
         if "db" not in g:
@@ -188,6 +239,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         view["unfinished_settle_up"] = next(
             (s for s in history if s["state"] != "completed"), None)
         view["settle_ups"] = history
+        view.update(payment_progress(conn, group_id))
         return jsonify(view)
 
     @app.get("/api/groups/<int:group_id>/insights")
@@ -213,16 +265,17 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             view = group_balances(conn, g["id"])
             mine = next(p for p in view["people"] if p["id"] == person_id)
             unfinished = store.unfinished_settle_up(conn, g["id"])
-            # Decision 87: requests sent by finished settle-ups. Paying happens
-            # outside the app, so Home says "Everyone's been asked", not "All square".
-            sent = sum(s["payment_count"] for s in store.group_settle_ups(conn, g["id"])
-                       if s["completed_at"])
+            # Decisions 87, 109: requests sent by finished, live settle-ups, and
+            # how many were marked paid. Paying happens outside the app, so Home
+            # says "Waiting on payments" until every one is marked.
+            progress = payment_progress(conn, g["id"])
             result.append({"id": g["id"], "name": g["name"],
                            "members": store.group_members(conn, g["id"]),
                            "outing_count": g["outing_count"],
                            "unsettled_outing_count": view["unsettled_outing_count"],
                            "unfinished_settle_up_id": unfinished and unfinished["id"],
-                           "requests_sent_count": sent,
+                           "requests_sent_count": progress["requests_sent_count"],
+                           "paid_count": progress["paid_count"],
                            "balance_cents": mine["balance_cents"]})
         return jsonify(result)
 
@@ -432,6 +485,14 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         if not start_runner(row):
             raise ApiError("This settle-up is already sending", 409)
         return jsonify(settle_up_view(conn, row)), 202
+
+    @app.put("/api/settle-ups/<int:settle_up_id>/payments/<int:position>/paid")
+    def mark_paid(settle_up_id, position):
+        return set_paid(settle_up_id, position, True)
+
+    @app.delete("/api/settle-ups/<int:settle_up_id>/payments/<int:position>/paid")
+    def unmark_paid(settle_up_id, position):
+        return set_paid(settle_up_id, position, False)
 
     # --- the built frontend --------------------------------------------------
 
@@ -835,6 +896,14 @@ def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
                      "amount_cents": amount, "status": "pending", "request_id": None}
                     for n, (payer, payee, amount) in enumerate(planned, start=1)]
 
+    # S-A: who marked each delivered payment paid, and when.
+    marks = store.payment_marks(conn, row["id"])
+    names = {pid: name for name, pid in ids.items()}
+    for p in payments:
+        mark = marks.get(p["position"])
+        p["paid"] = mark and {"by": {"id": mark["by"], "name": names.get(mark["by"])},
+                              "at": mark["at"]}
+
     message = None
     if state == "interrupted":
         message = settleup.exit_message(row["last_exit_code"])
@@ -852,6 +921,7 @@ def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
         "can_resume": state == "interrupted",
         "payment_count": row["payment_count"],
         "payments": payments,
+        "paid_count": len(marks),
         "outings": outings,
         "seeded": bool(row["seeded"]),
         "inbox_url": None if row["seeded"] else inbox_url,
@@ -882,7 +952,8 @@ def saved_outing_view(conn, outing_id):
                 "id": settle_up["id"], "completed_at": settle_up["completed_at"],
                 # Decision 88: who was sent a request in that settle-up. It nets
                 # every outing in it, so this outing's balance isn't what was asked.
-                "requested_person_ids": requested_ids(settle_up, names)},
+                "requested_person_ids": requested_ids(settle_up, names),
+                **paid_people(conn, settle_up, names)},
             **view}
 
 
@@ -892,6 +963,21 @@ def requested_ids(settle_up, names):
     ids = {name: pid for pid, name in names.items()}
     payers = {payer for payer, _, _ in split.split(json.loads(settle_up["event_json"]))}
     return sorted(ids[name] for name in payers)
+
+
+def paid_people(conn, settle_up, names):
+    """Decision 112: the payers whose every request in this settle-up is marked
+    paid, and whether all of them are. Step positions follow split.py's payment
+    order (the runner stores them in that order), so position n is payment n.
+    A seeded sample was never sent, so nothing in it counts as paid."""
+    marks = store.payment_marks(conn, settle_up["id"])
+    payments = split.split(json.loads(settle_up["event_json"]))
+    unpaid = {payer for n, (payer, _, _) in enumerate(payments, start=1) if n not in marks}
+    ids = {name: pid for pid, name in names.items()}
+    paid = {payer for payer, _, _ in payments} - unpaid
+    return {"paid_person_ids": sorted(ids[name] for name in paid),
+            "all_paid": bool(payments) and not unpaid and not settle_up["seeded"]
+                        and settle_up["completed_at"] is not None}
 
 
 def outing_view(outing, names, receipt_ids):

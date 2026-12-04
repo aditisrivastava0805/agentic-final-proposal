@@ -185,21 +185,52 @@ requests". Each request appears once, with none marked DUPLICATE.
 **Back on the hub:**
 
 - The header has no balance line and no Settle up: nothing is open.
-- Outings says **"Everyone's been asked"**: "Waiting on payments: paying happens outside
-  the app." Both outings are under **Settled outings** with a **Requests sent** badge.
-- **History** lists the settle-up: "Requests sent · 6 requests".
+- Outings says **"Waiting on payments · 0 of 6 paid"**: "Paying happens outside the
+  app. Whoever pays, or gets paid back, marks it paid here." Below it are the 6 open
+  requests. Both outings are under **Settled outings** with a **Requests sent** badge.
+- **History** lists the settle-up: "Requests sent · 6 requests · 0 paid".
 - **Insights** now adds **Netting Hero**, the whole group: "netting saved 2 payments (8
   → 6) across 1 settle-up".
 
 Open **Sushi night**: "Blair's share: $28.53" with a **requested** badge. Alex, who is
 owed, has no badge. The outing is now locked.
 
-> **Why not "All square"?** The app sends payment *requests*; actual money moves
-> outside the app, so it never claims anyone has paid.
+> **Why not "All square" yet?** The app sends payment *requests*; actual money moves
+> outside the app, so it never claims anyone has paid until someone says so (next).
 
 **Clicking twice is safe.** Approve sends a key made when the screen opened. A
 double-click, a refresh or a retried request with the same key returns the same
 settle-up, so nobody is ever asked twice. `tests/test_settle_up.py` checks this.
+
+### Mark as paid
+
+Paying happens outside the app (cash, a payment app). The two people in a request,
+the one who owes and the one being paid back, can record that it happened. This
+follows `tests/fixtures/groups/group_two_outings_paid.json`:
+
+1. Still on the Sushi crew hub as **Alex**: click **Mark paid** beside **Casey pays
+   you** and **Gray pays you** (Alex received them).
+2. Switch **Viewing as** to **Blair**: only Blair's own row has a button. Click
+   **Mark paid**. Then switch to **Emery** and do the same.
+3. Switch to **Gray**: Gray's request is paid, and Drew's and Finley's rows have **no
+   button**, since Gray is neither side. (The API refuses it too: "Only Drew or Alex can
+   mark this payment.")
+
+**You should see** **"Waiting on payments · 4 of 6 paid"**, with only **Drew pays Alex
+$21.22** and **Finley pays Alex $17.99** still listed. The status page shows **✓ Paid**
+and "Marked paid by Blair" on each paid row, and "4 of 6 paid" at the top. **Undo**
+on a paid row takes it back (either side can undo).
+
+4. As **Drew**, then **Finley**, click **Mark paid** on your own row. The last one
+   turns the card into **"All square"**, "Everyone's paid up.", with the confetti. It
+   fires once: a refresh doesn't replay it. Home says **All square** for the Sushi crew,
+   and Sushi night now says **"Everyone's paid"** with a **paid** badge beside each person.
+
+**Clicking twice is safe here too.** *Mark paid* asks for an end state ("this request is
+paid"), not an action, so a double click or a retried request lands in the same place:
+one record, still showing whoever marked it first. Only **delivered** requests can be
+marked; a request that's pending or not confirmed (section 7) can't. The Roommates
+sample settle-ups stay "Sample, never sent" and have no button.
 
 ---
 
@@ -345,8 +376,8 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 ## 8. Running the tests
 
 ```
-.venv/bin/python -m pytest -q          # 284 tests, about 30 seconds
-cd frontend && npm install && npm test # 154 tests (needs Node)
+.venv/bin/python -m pytest -q          # 294 tests, about 30 seconds
+cd frontend && npm install && npm test # 165 tests (needs Node)
 ```
 
 The money is checked against hand-worked fixtures, never against the code's own
@@ -359,6 +390,7 @@ output:
 | `tests/fixtures/outings_even_split.json` | even splits rounded once across 6 receipts (section 7b) |
 | `tests/fixtures/greedy_loses.json` | a case where the obvious greedy method needs 4 payments and the engine finds 3 |
 | `tests/fixtures/groups/group_two_outings.json` | sushi + tacos together: the balances, the 6 netted payments, "instead of 8" |
+| `tests/fixtures/groups/group_two_outings_paid.json` | that settle-up with 4 of 6 marked paid: who marked which, who's still open, the hub's words, then "All square" |
 | `tests/fixtures/groups/roommates_history.json` | the Roommates seed itself, plus every insight and award in section 6 |
 
 The tests that matter most:

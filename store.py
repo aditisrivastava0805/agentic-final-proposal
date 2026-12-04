@@ -107,6 +107,19 @@ CREATE TABLE IF NOT EXISTS settle_up_outings (
     outing_id    INTEGER PRIMARY KEY REFERENCES outings(id),
     settle_up_id INTEGER NOT NULL REFERENCES settle_ups(id)
 ) STRICT;
+
+-- S-A (decision 106): a delivered payment request someone recorded as paid.
+-- A payment is one runner step, so (settle-up, step position) names it. The
+-- primary key allows one row per payment, so a repeated "mark paid" can never
+-- add a second one. Unmarking deletes the row. IF NOT EXISTS: an older app.db
+-- gains this table on the next start, without --reset.
+CREATE TABLE IF NOT EXISTS payment_marks (
+    settle_up_id INTEGER NOT NULL REFERENCES settle_ups(id),
+    position     INTEGER NOT NULL CHECK (position >= 1),
+    marked_by    INTEGER NOT NULL REFERENCES people(id),
+    marked_at    TEXT NOT NULL,
+    PRIMARY KEY (settle_up_id, position)
+) STRICT;
 """
 
 # Decision 52: a locked outing's rows can't change, whatever code path tries.
@@ -501,6 +514,31 @@ def record_exit(conn, settle_up_id, exit_code):
                      (exit_code, settle_up_id))
         if exit_code == 0:
             mark_completed(conn, settle_up_id)
+
+
+def payment_marks(conn, settle_up_id):
+    """{position: {"by": person id, "at": time}} for a settle-up's paid payments."""
+    rows = conn.execute(
+        "SELECT position, marked_by, marked_at FROM payment_marks WHERE settle_up_id = ?",
+        (settle_up_id,),
+    ).fetchall()
+    return {row["position"]: {"by": row["marked_by"], "at": row["marked_at"]} for row in rows}
+
+
+def mark_paid(conn, settle_up_id, position, person_id):
+    """Call inside a transaction. Idempotent: if it's already marked, the first
+    marker and time stay (decision 107)."""
+    conn.execute(
+        "INSERT INTO payment_marks (settle_up_id, position, marked_by, marked_at)"
+        " VALUES (?, ?, ?, ?) ON CONFLICT (settle_up_id, position) DO NOTHING",
+        (settle_up_id, position, person_id, now()),
+    )
+
+
+def unmark_paid(conn, settle_up_id, position):
+    """Call inside a transaction. Idempotent: unmarking an unmarked payment does nothing."""
+    conn.execute("DELETE FROM payment_marks WHERE settle_up_id = ? AND position = ?",
+                 (settle_up_id, position))
 
 
 def mark_completed(conn, settle_up_id):

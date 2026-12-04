@@ -79,13 +79,19 @@ export default function OutingDetail() {
 function NextStep({ outing }) {
   if (outing.settle_up) {
     const settled = outing.status === "settled";
+    // Decision 112: once every request in its settle-up is marked paid.
+    const paid = settled && outing.settle_up.all_paid;
     return (
       <Card className="next-step">
-        <h2 className="heading">{settled ? "Everyone's been asked" : "Sending requests"}</h2>
+        <h2 className="heading">
+          {paid ? "Everyone's paid" : settled ? "Everyone's been asked" : "Sending requests"}
+        </h2>
         <p className="muted">
-          {settled
-            ? "Waiting on payments: paying happens outside the app. This outing is locked."
-            : "This outing is part of a settle-up that's still sending. It's locked now."}
+          {paid
+            ? "Every request in this settle-up was marked paid. This outing is locked."
+            : settled
+              ? "Waiting on payments: paying happens outside the app. This outing is locked."
+              : "This outing is part of a settle-up that's still sending. It's locked now."}
         </p>
         <p className="muted small">
           Requests were netted with the group's other outings in this settle-up, so they

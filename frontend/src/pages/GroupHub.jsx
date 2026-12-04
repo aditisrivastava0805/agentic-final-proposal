@@ -4,19 +4,21 @@
 // decisions 49, 50), History (past settle-ups) and Insights (X1).
 // Every amount comes from the API; this page only formats and orders them.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api.js";
 import Avatar, { AvatarStack } from "../components/Avatar.jsx";
 import BalanceBadge from "../components/BalanceBadge.jsx";
+import Celebration, { markCelebrated, prefersReducedMotion } from "../components/Celebration.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import InsightsPanel from "../components/InsightsPanel.jsx";
+import MarkPaid from "../components/MarkPaid.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import Tabs, { TabPanel } from "../components/Tabs.jsx";
 import { NotMemberNote, useViewer } from "../components/Viewer.jsx";
-import { nothingOpenWords, outingStatusBadge } from "../settleup.js";
+import { allSquareKey, justAllSquare, outingStatusBadge, paymentsWords } from "../settleup.js";
 import { HUB_TABS, searchForTab, tabFromSearch } from "../hubTabs.js";
 import { balanceWords, isMember, paymentWords } from "../viewer.js";
 
@@ -33,6 +35,19 @@ export default function GroupHub() {
   const group = useApi(`/groups/${encodeURIComponent(id)}`);
   const balances = useApi(`/groups/${encodeURIComponent(id)}/balances`);
   const back = <Link className="back-link" to="/">← Your groups</Link>;
+
+  // S-A: when a mark made on this page leaves nothing owed, the decision 94
+  // confetti, once (remembered per tab like the settle-up celebration).
+  const previous = useRef(null);
+  const [celebration, setCelebration] = useState(null);
+  const b0 = balances.data;
+  useEffect(() => {
+    if (!b0) return;
+    if (justAllSquare(previous.current, b0) && markCelebrated(allSquareKey(b0))) {
+      setCelebration(prefersReducedMotion() ? "static" : "burst");
+    }
+    previous.current = b0;
+  }, [b0]);
 
   const error = group.error || balances.error;
   if (error) {
@@ -56,7 +71,8 @@ export default function GroupHub() {
   }
 
   const g = group.data;
-  const b = balances.data;
+  // S-A's payment progress fields, empty if absent (an older API's answer).
+  const b = { requests_sent_count: 0, paid_count: 0, unpaid_payments: [], ...balances.data };
   // Decision 104: only members can change the group; everyone can read it.
   const member = isMember(g.members, viewerId);
   // Pushes a history entry, so back/forward move between tabs (decision 105).
@@ -68,6 +84,7 @@ export default function GroupHub() {
   return (
     <div className="stack">
       {back}
+      {celebration === "burst" && <Celebration onDone={() => setCelebration("finished")} />}
       <HubHeader g={g} b={b} viewerId={viewerId} member={member}
                  onSettle={() => navigate(`/groups/${g.id}/settle-up`)} />
       {!member && <NotMemberNote />}
@@ -76,6 +93,7 @@ export default function GroupHub() {
       <Tabs tabs={HUB_TABS} selected={tab} onSelect={select} idBase="hub" label={`${g.name} sections`} />
       {panel("outings", (
         <OutingsTab g={g} b={b} viewerId={viewerId} member={member}
+                    celebration={celebration} onPaidChanged={balances.reload}
                     onAdd={() => navigate("/outings/new", { state: { groupId: g.id } })} />
       ))}
       {panel("history", <HistoryTab settleUps={b.settle_ups.filter((s) => s.state === "completed")} />)}
@@ -108,6 +126,10 @@ function HubHeader({ g, b, viewerId, member, onSettle }) {
                 {separately > count && ` (instead of ${separately})`}
               </p>
             )}
+            {/* Decision 111: earlier requests still unpaid aren't hidden by new outings. */}
+            {b.unpaid_payments.length > 0 && (
+              <p className="muted small">{paymentsWords(b.requests_sent_count, b.paid_count).title}</p>
+            )}
           </>
         )}
       </div>
@@ -129,7 +151,7 @@ function capitalize(text) {
 }
 
 /** Open outings, what settling them would take, then the settled ones. */
-function OutingsTab({ g, b, viewerId, member, onAdd }) {
+function OutingsTab({ g, b, viewerId, member, celebration, onPaidChanged, onAdd }) {
   const open = g.outings.filter((o) => o.status === "open");
   const settled = g.outings.filter((o) => o.status !== "open");
   const me = b.people.find((p) => p.id === viewerId);
@@ -150,7 +172,9 @@ function OutingsTab({ g, b, viewerId, member, onAdd }) {
       ) : open.length === 0 ? (
         // Only once nothing is still being sent (decision 81), and "All square"
         // only if no requests went out (decision 87).
-        !b.unfinished_settle_up && <NothingOpen settleUps={b.settle_ups} />
+        !b.unfinished_settle_up && (
+          <NothingOpen b={b} viewerId={viewerId} celebration={celebration} onChanged={onPaidChanged} />
+        )
       ) : (
         <>
           <h2 className="heading">Open outings</h2>
@@ -223,16 +247,34 @@ function HistoryTab({ settleUps }) {
   return <PastSettleUps settleUps={settleUps} />;
 }
 
-/** Every outing is in a finished settle-up. Requests sent isn't money paid. */
-function NothingOpen({ settleUps }) {
-  const sent = settleUps.filter((s) => s.state === "completed")
-    .reduce((n, s) => n + s.payment_count, 0);   // a count of requests, not money
-  const words = nothingOpenWords(sent);
+/** Every outing is in a finished settle-up. Requests sent isn't money paid:
+ *  "Waiting on payments · 4 of 6 paid" with the ones still open, until each is
+ *  marked paid, then "All square" (decisions 87, 109). Counts only, no money. */
+function NothingOpen({ b, viewerId, celebration, onChanged }) {
+  const words = paymentsWords(b.requests_sent_count, b.paid_count);
+  const square = b.paid_count >= b.requests_sent_count;
   return (
-    <Card>
-      <EmptyState emoji={sent === 0 ? "🎉" : "📨"} text={words.title}>
+    <Card className="stack-tight">
+      <EmptyState emoji={square ? "🎉" : "📨"} text={
+        <span className={celebration === "static" ? "celebrate-pop" : ""}>{words.title}</span>
+      }>
         <p className="muted">{words.text}</p>
       </EmptyState>
+      {b.unpaid_payments.length > 0 && (
+        <ul className="lines">
+          {b.unpaid_payments.map((p) => (
+            <li key={`${p.settle_up_id}-${p.position}`} className="line payment-line">
+              <Avatar name={p.payer.name} />
+              <span className="line-name">
+                <Link to={`/settle-ups/${p.settle_up_id}`}>{paymentWords(p, viewerId)}</Link>
+              </span>
+              <Money cents={p.amount_cents} />
+              <MarkPaid settleUpId={p.settle_up_id} payment={p} viewerId={viewerId}
+                        onChanged={onChanged} />
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -279,6 +321,7 @@ function PastSettleUps({ settleUps }) {
                 {s.seeded && <span className="badge badge-settled">sample</span>}
                 <span className="muted small">
                   {s.payment_count} {s.payment_count === 1 ? "request" : "requests"}
+                  {!s.seeded && s.payment_count > 0 && ` · ${s.paid_count} paid`}
                 </span>
               </Link>
             </li>
