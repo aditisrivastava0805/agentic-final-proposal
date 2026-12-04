@@ -91,7 +91,9 @@ CREATE TABLE IF NOT EXISTS settle_ups (
     crash_on_step  INTEGER,                -- --demo only (decision 55)
     created_at     TEXT NOT NULL,
     completed_at   TEXT,                   -- set once every payment is delivered
-    last_exit_code INTEGER
+    last_exit_code INTEGER,
+    seeded         INTEGER NOT NULL DEFAULT 0 CHECK (seeded IN (0, 1))
+                   -- X1: --demo sample history, inserted directly, never sent
 ) STRICT;
 
 -- At most one unfinished settle-up per group, enforced by the database, so
@@ -186,10 +188,20 @@ def init_db(path, reset=False):
     try:
         conn.executescript(SCHEMA)
         conn.executescript(lock_triggers())
+        add_missing_columns(conn)
         if fresh:
             seed(conn)
     finally:
         conn.close()
+
+
+def add_missing_columns(conn):
+    """An app.db made before X1 has no settle_ups.seeded; add it, so an
+    existing data folder keeps working without --reset."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(settle_ups)")}
+    if "seeded" not in columns:
+        conn.execute("ALTER TABLE settle_ups ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0"
+                     " CHECK (seeded IN (0, 1))")
 
 
 def seed(conn):
@@ -298,16 +310,18 @@ def outing_for_key(conn, client_key):
     return (row["id"], row["client_body"]) if row else None
 
 
-def insert_outing(conn, group_id, outing, client_key, client_body):
+def insert_outing(conn, group_id, outing, client_key, client_body, created_at=None):
     """Write an outing and all its receipts, items and sharers.
 
     `outing` is the app's validated shape (person ids, not names). Call inside
-    a transaction, so a half-written outing can never exist.
+    a transaction, so a half-written outing can never exist. created_at:
+    fixed by the --demo sample history, otherwise now.
     """
     outing_id = conn.execute(
         "INSERT INTO outings (group_id, title, date, created_at, client_key, client_body)"
         " VALUES (?, ?, ?, ?, ?, ?)",
-        (group_id, outing["title"], outing["date"], now(), client_key, client_body),
+        (group_id, outing["title"], outing["date"], created_at or now(), client_key,
+         client_body),
     ).lastrowid
     for position, receipt in enumerate(outing["receipts"]):
         itemized = receipt["kind"] == "itemized"
@@ -457,18 +471,21 @@ def settle_up_of_outing(conn, outing_id):
 
 
 def insert_settle_up(conn, group_id, outing_ids, client_key, client_body, event_json,
-                     payment_count, crash_on_step):
+                     payment_count, crash_on_step, created_at=None, seeded=False):
     """Create a settle-up and lock its outings. Call inside a transaction.
 
     The id is chosen here (under the write lock) because the run database's
-    file name, stored in the same row, contains it.
+    file name, stored in the same row, contains it. seeded (X1): --demo sample
+    history; its run database is never created.
     """
     settle_up_id = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM settle_ups").fetchone()[0]
     conn.execute(
         "INSERT INTO settle_ups (id, group_id, client_key, client_body, event_json, run_db,"
-        " payment_count, crash_on_step, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " payment_count, crash_on_step, created_at, seeded)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (settle_up_id, group_id, client_key, client_body, event_json,
-         f"runs/settle-up-{settle_up_id}.db", payment_count, crash_on_step, now()),
+         f"runs/settle-up-{settle_up_id}.db", payment_count, crash_on_step,
+         created_at or now(), int(seeded)),
     )
     conn.executemany(
         "INSERT INTO settle_up_outings (outing_id, settle_up_id) VALUES (?, ?)",

@@ -14,7 +14,7 @@ import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
 import { headline, paymentBadge, shouldPoll } from "../settleup.js";
-import { paymentWords } from "../viewer.js";
+import { isMember, NOT_MEMBER_NOTE, paymentWords } from "../viewer.js";
 
 const POLL_MS = 1000;
 
@@ -25,6 +25,10 @@ export default function SettleUpStatus() {
   const [resuming, setResuming] = useState(false);
   const [resumeError, setResumeError] = useState(null);
   const view = status.data;
+  // Decision 104: only a member can Resume. Unknown until the group loads, so
+  // a member never sees the "not in this group" note flash first.
+  const groupInfo = useApi(view ? `/groups/${view.group.id}` : null);
+  const member = groupInfo.data ? isMember(groupInfo.data.members, viewerId) : null;
 
   // Poll while sending. A new timer is set after each answer, so slow answers
   // never pile up.
@@ -89,7 +93,12 @@ export default function SettleUpStatus() {
         <h1 className={`display ${celebration === "static" ? "celebrate-pop" : ""}`}>
           {headline(view)}{celebration && " 🎉"}
         </h1>
-        {view.payment_count > 0 && (
+        {view.seeded ? (
+          <p className="muted">
+            Sample history for the demo: these requests were never sent to the payment
+            service, so they aren't in the inbox.
+          </p>
+        ) : view.payment_count > 0 && (
           <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
         )}
       </header>
@@ -100,7 +109,10 @@ export default function SettleUpStatus() {
         <Card className="stack-tight">
           <p>{view.message}</p>
           {resumeError && <ErrorMessage message={resumeError} />}
-          <Button onClick={resume} disabled={resuming}>{resuming ? "Resuming…" : "Resume"}</Button>
+          {member === true && (
+            <Button onClick={resume} disabled={resuming}>{resuming ? "Resuming…" : "Resume"}</Button>
+          )}
+          {member === false && <p className="muted small" role="note">{NOT_MEMBER_NOTE}</p>}
         </Card>
       )}
 

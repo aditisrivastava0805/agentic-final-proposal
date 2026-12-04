@@ -680,3 +680,138 @@ Not fixed, for later (more than a small fix):
   data is null); they flash too fast on localhost to capture.
 
 - 2026-12-03: Celebration made projector-visible (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
+
+## 2026-12-03: X1 group insights and awards (`d95cdc6`, branch `stretch/insights` off `demo-ready`)
+
+**Built.** `insights.py`, a pure function from a group's history to a dict: total
+spent, per-person spend (each outing's own split.py shares added up), outings
+attended and fronted, average tip, payments saved by netting per settle-up and in
+total, and five awards (Card Down, Always There, Big Appetite, Sharing Is Caring,
+Netting Hero). `GET /api/groups/<id>/insights` serves it read-only. The hub has a
+collapsed "Group insights" card with stat tiles, each settle-up's saving, who spent
+what, and award cards on the amber accent. `split.netting_counts` (separate vs
+netted counts, using `split()` as is) is new in the engine; the hub's existing
+"instead of 8" count now uses it too.
+
+`--demo` / `--demo-slow` seed a **Roommates** group (Kai, Lane, Morgan, Noor, Quinn)
+from `tests/fixtures/groups/roommates_history.json`: 9 outings over Sep-Nov 2026,
+the first 8 in 3 completed settle-ups inserted straight into `app.db` with a new
+`seeded` flag. They never touch runner.py or the service: a fresh `--demo` run
+showed 0 rows in the service's `payment_requests` and no `runs/` folder. Their
+status pages say "Sample, never sent".
+
+**Owner decisions.** Netting Hero is a group award (we don't record who approved).
+Big Appetite shows total over count, not a rounded average, to keep money rounding
+inside split.py. Seeded settle-ups are labeled as samples rather than hidden.
+Sharing Is Caring was added from the proposed extras. Even splits don't count
+toward it, which the owner accepted. Overrode my tip base: average tip uses the
+**pre-discount** item subtotal (how restaurants tip), so sushi is 2340 ÷ 11700 =
+20.0%, not 23.4%; Roommates is 17.7%. Decisions 96-103.
+
+**Hand-worked first.** The Roommates amounts were chosen so every share is whole
+cents, and the owner checked the expected winners and savings (27 separate → 11
+netted, 16 saved) before any test was written. While writing the answers out, I
+found that my first Sharing Is Caring count (Morgan alone, 7) was wrong: with the
+discount line excluded it is a Lane/Morgan tie at 8. One test was wrong as first
+written ("no saving" with two outings paid by the same person, which do net 2 → 1)
+and was fixed to use no settle-up. Two vitest assertions were wrong (avatar
+initials inside the winners' text; `await act` flushes the mocked fetch before the
+loading state can be seen); the components were fine.
+
+**Tests.** pytest 240 → 270 (17 in `test_insights.py`, 13 in
+`test_demo_history.py`); vitest 129 → 141 (`insights.test.js`). Existing tests
+unchanged.
+
+## 2026-12-03: Fix: only members can change a group (`e0f3466`)
+
+**Bug.** Viewing as Alex, opening `/groups/4` (Roommates) and pressing Add an outing
+saved an outing to a group Alex isn't in. **Cause:** the API had no idea who the viewer
+was. "Viewing as" lived only in the browser's localStorage and no request carried it,
+so no write could check membership. The hub showed the buttons to everyone, and the
+server accepted every write.
+
+**Fix (decision 104).** The frontend sends `X-Viewer-Id` on every request (one place,
+`api.js`). `require_member` in `app.py` guards save outing, invite, Approve and
+Resume: 403 for a non-member ("You're not in this group…") or a missing/unknown viewer
+("Pick who you are…"), checked after body validation and before anything is written.
+Creating a group must include the viewer. Reads, preview and receipt-total stay open.
+Non-members see the hub read-only with a note. Approve and Resume pages show the note
+instead of their button, and add-outing step 1 lists only the viewer's groups.
+**Owner decisions:** reject writes with no header (strict, so a forgotten header fails
+loudly), and gate mutations only, not preview.
+
+**Failing first.** `tests/test_membership.py` ran against the unfixed code: 11 failed,
+3 passed (the 3 were members succeeding and reads staying open). Non-member writes
+returned 201/200/202, and Resume of a finished seeded settle-up returned 409 instead of
+403. The vitest hub test was also run against the old `GroupHub.jsx` and failed.
+
+**Existing tests.** No assertion changed. The phase-2 test clients get a default viewer
+(Alex, in all three seed groups) via a `viewing_as` helper; `test_create_and_get_group`
+sends Indy for its Indy/Bob group. One X1 test resumed a seeded Roommates settle-up as
+Alex expecting 409. It now gets 403 first, correctly, so that request is sent as Kai
+(a member), keeping the 409 check. Phase-1 tests untouched.
+
+**Tests.** pytest 270 → 284 (14 in `test_membership.py`); vitest 141 → 146
+(`membership.test.js`).
+
+## 2026-12-04: Hub tabs (`99610f6`)
+
+**Built.** The group hub was one long scroll. It now has a header and three tabs
+(decision 105).
+- **Header:** group name, avatars, the viewer's balance line ("You owe $19.00 · 1 open
+  outing"), the payment count ("6 payments settle everything (instead of 8)"), and
+  Settle up, or the not-a-member note.
+- **Outings tab (default):** Add an outing, open outings, the who-pays-whom preview and
+  everyone's balance, then settled outings.
+- **History tab:** past settle-ups, including the "sample" ones.
+- **Insights tab:** the insights panel, now expanded with no toggle.
+
+The tab lives in `?tab=`. Each click pushes a history entry, so back, forward and
+refresh keep it. The tabs follow the ARIA pattern (roving tabIndex, ←/→/Home/End). A
+tab mounts on its first visit and stays mounted while hidden, so Insights fetches once.
+No API or engine changes.
+
+**Owner decision.** The spec didn't place "Everyone's balance" and the settle-up
+preview. The owner chose to keep both in the Outings tab, between the open and settled
+lists, with a one-line payment count in the header.
+
+**Interrupted mid-build.** The work in progress was stashed ("hub tabs WIP") while the
+owner switched to `main` (which gained README commit `25d0371`) and back. It was
+restored with `git stash apply`; the stash itself was left in place for the owner to
+drop.
+
+**Tests.** vitest 146 → 154. In `insights.test.js` the toggle tests became
+fetch-on-mount tests (net −1). The new `hubTabs.test.js` covers the default tab, the
+URL, a deep link to `?tab=insights` fetching once, back and forward, an unknown tab,
+the keyboard, and the ARIA wiring. pytest unchanged at 284.
+
+## 2026-12-04: DEMO.md walkthrough (`0b85ede`)
+
+**What changed.** DEMO.md is now a hands-on walkthrough for a classmate or grader with
+no context, in nine sections: quick start, groups and Viewing as, adding an outing
+(sushi itemized and tacos even), the hub and its tabs, settling up, insights and awards
+on Roommates, breaking it on purpose (the crash chip, `--demo-slow` with
+`pkill -9`, the negative control, which log shows what), tests, and limitations. Each
+step says what to click and what you should see. The README links to it as
+"Walkthrough: DEMO.md" at the top of Quick start.
+
+**Owner decision.** The old presenter script (timings, "Say:" lines) is dropped. It
+stays in git history at the `demo-ready` tag.
+
+**How it was checked.** The whole walkthrough was run end to end on a fresh
+`--reset --demo` in a scratch data folder, and every number was taken from API
+responses, the service log, the runner logs and the inbox page. Where the outline or
+the old doc disagreed with that run:
+- The negative control is 4 requests instead of 3 (Drew asked twice), not "2 where 1".
+- The "Outings even split" sample has 6 receipts. The sushi sample shows as "Sushi
+  dinner".
+- Settle-ups 1-3 are the seeded Roommates ones, so the live Sushi settle-up is #4
+  (`data/runs/settle-up-4.*`).
+- Settle up sits in the hub header now, not under the preview. The header drops the
+  balance line once nothing is open.
+- Netting Hero appears on Sushi crew only after the settle-up (nothing is saved
+  before one). Sushi crew's total spent is $167.66.
+- An even-split receipt's name comes pre-filled as "Receipt", so it doesn't need to be
+  typed.
+
+No code changes. pytest 284 and vitest 154, unchanged.

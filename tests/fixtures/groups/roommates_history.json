@@ -1,0 +1,525 @@
+{
+  "description": "Seeded sample history for the Roommates group (fake names), loaded by `python app.py --demo`. Nine outings from September to November 2026; the first eight were settled in three seeded settle-ups that never went through runner.py or the service; Friendsgiving groceries is still open. Amounts are chosen so every share is a whole number of cents. Expected values are hand-worked (see the X1 plan) and are the source of truth for insights.py.",
+  "group": "Roommates",
+  "members": [
+    "Kai",
+    "Lane",
+    "Morgan",
+    "Noor",
+    "Quinn"
+  ],
+  "outings": [
+    {
+      "title": "Move-in pizza",
+      "date": "2026-09-05",
+      "receipts": [
+        {
+          "id": "Pizza",
+          "payer": "Kai",
+          "total_cents": 6000,
+          "split_evenly_among": [
+            "Kai",
+            "Lane",
+            "Morgan",
+            "Noor",
+            "Quinn"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Costco run",
+      "date": "2026-09-12",
+      "receipts": [
+        {
+          "id": "Costco",
+          "payer": "Lane",
+          "items": [
+            {
+              "name": "paper towels",
+              "price_cents": 2000,
+              "shared_by": [
+                "Kai",
+                "Lane",
+                "Morgan",
+                "Noor",
+                "Quinn"
+              ]
+            },
+            {
+              "name": "coffee beans",
+              "price_cents": 1800,
+              "shared_by": [
+                "Lane",
+                "Morgan"
+              ]
+            },
+            {
+              "name": "oat milk",
+              "price_cents": 600,
+              "shared_by": [
+                "Noor"
+              ]
+            }
+          ],
+          "tax_cents": 0,
+          "tip_cents": 0
+        }
+      ]
+    },
+    {
+      "title": "Thai takeout",
+      "date": "2026-09-26",
+      "receipts": [
+        {
+          "id": "Thai takeout",
+          "payer": "Morgan",
+          "items": [
+            {
+              "name": "pad thai",
+              "price_cents": 1500,
+              "shared_by": [
+                "Kai"
+              ]
+            },
+            {
+              "name": "green curry",
+              "price_cents": 1600,
+              "shared_by": [
+                "Morgan"
+              ]
+            },
+            {
+              "name": "drunken noodles",
+              "price_cents": 1500,
+              "shared_by": [
+                "Noor"
+              ]
+            },
+            {
+              "name": "spring rolls",
+              "price_cents": 800,
+              "shared_by": [
+                "Kai",
+                "Morgan",
+                "Noor",
+                "Quinn"
+              ]
+            }
+          ],
+          "tax_cents": 432,
+          "tip_cents": 918
+        }
+      ]
+    },
+    {
+      "title": "Brunch at Juniper",
+      "date": "2026-10-03",
+      "receipts": [
+        {
+          "id": "Juniper",
+          "payer": "Kai",
+          "items": [
+            {
+              "name": "steak and eggs",
+              "price_cents": 2400,
+              "shared_by": [
+                "Lane"
+              ]
+            },
+            {
+              "name": "omelette",
+              "price_cents": 1600,
+              "shared_by": [
+                "Morgan"
+              ]
+            },
+            {
+              "name": "avocado toast",
+              "price_cents": 1400,
+              "shared_by": [
+                "Quinn"
+              ]
+            },
+            {
+              "name": "mimosa pitcher",
+              "price_cents": 3200,
+              "shared_by": [
+                "Kai",
+                "Lane",
+                "Morgan",
+                "Quinn"
+              ]
+            },
+            {
+              "name": "happy hour discount",
+              "price_cents": -800,
+              "shared_by": [
+                "Kai",
+                "Lane",
+                "Morgan",
+                "Quinn"
+              ]
+            }
+          ],
+          "tax_cents": 624,
+          "tip_cents": 1560
+        }
+      ]
+    },
+    {
+      "title": "Groceries",
+      "date": "2026-10-11",
+      "receipts": [
+        {
+          "id": "Groceries",
+          "payer": "Noor",
+          "total_cents": 8500,
+          "split_evenly_among": [
+            "Kai",
+            "Lane",
+            "Morgan",
+            "Noor",
+            "Quinn"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Halloween supplies",
+      "date": "2026-10-24",
+      "receipts": [
+        {
+          "id": "Party store",
+          "payer": "Quinn",
+          "items": [
+            {
+              "name": "pumpkins",
+              "price_cents": 2500,
+              "shared_by": [
+                "Kai",
+                "Lane",
+                "Morgan",
+                "Noor",
+                "Quinn"
+              ]
+            },
+            {
+              "name": "candy",
+              "price_cents": 2000,
+              "shared_by": [
+                "Lane",
+                "Noor"
+              ]
+            },
+            {
+              "name": "face paint",
+              "price_cents": 1500,
+              "shared_by": [
+                "Quinn"
+              ]
+            }
+          ],
+          "tax_cents": 480,
+          "tip_cents": 0
+        }
+      ]
+    },
+    {
+      "title": "Ramen night",
+      "date": "2026-11-07",
+      "receipts": [
+        {
+          "id": "Ramen",
+          "payer": "Lane",
+          "items": [
+            {
+              "name": "tonkotsu ramen",
+              "price_cents": 1600,
+              "shared_by": [
+                "Morgan"
+              ]
+            },
+            {
+              "name": "shoyu ramen",
+              "price_cents": 1500,
+              "shared_by": [
+                "Lane"
+              ]
+            },
+            {
+              "name": "spicy miso ramen",
+              "price_cents": 1700,
+              "shared_by": [
+                "Noor"
+              ]
+            },
+            {
+              "name": "gyoza",
+              "price_cents": 1200,
+              "shared_by": [
+                "Lane",
+                "Morgan",
+                "Noor"
+              ]
+            }
+          ],
+          "tax_cents": 480,
+          "tip_cents": 1080
+        }
+      ]
+    },
+    {
+      "title": "Movie night",
+      "date": "2026-11-15",
+      "receipts": [
+        {
+          "id": "Movie tickets",
+          "payer": "Kai",
+          "total_cents": 4800,
+          "split_evenly_among": [
+            "Kai",
+            "Lane",
+            "Morgan",
+            "Noor"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Friendsgiving groceries",
+      "date": "2026-11-28",
+      "receipts": [
+        {
+          "id": "Friendsgiving",
+          "payer": "Noor",
+          "items": [
+            {
+              "name": "turkey",
+              "price_cents": 4500,
+              "shared_by": [
+                "Kai",
+                "Lane",
+                "Morgan",
+                "Noor",
+                "Quinn"
+              ]
+            },
+            {
+              "name": "wine",
+              "price_cents": 3000,
+              "shared_by": [
+                "Kai",
+                "Morgan",
+                "Quinn"
+              ]
+            },
+            {
+              "name": "pie",
+              "price_cents": 1000,
+              "shared_by": [
+                "Lane",
+                "Noor"
+              ]
+            }
+          ],
+          "tax_cents": 0,
+          "tip_cents": 0
+        }
+      ]
+    }
+  ],
+  "settle_ups": [
+    {
+      "outings": [
+        0,
+        1,
+        2
+      ],
+      "created_at": "2026-09-30T19:00:00+00:00",
+      "completed_at": "2026-09-30T19:00:05+00:00"
+    },
+    {
+      "outings": [
+        3,
+        4,
+        5
+      ],
+      "created_at": "2026-10-31T19:00:00+00:00",
+      "completed_at": "2026-10-31T19:00:05+00:00"
+    },
+    {
+      "outings": [
+        6,
+        7
+      ],
+      "created_at": "2026-11-20T19:00:00+00:00",
+      "completed_at": "2026-11-20T19:00:05+00:00"
+    }
+  ],
+  "expected": {
+    "outing_totals_cents": [
+      6000,
+      4400,
+      6750,
+      9984,
+      8500,
+      6480,
+      7560,
+      4800,
+      8500
+    ],
+    "total_spent_cents": 62974,
+    "spend_cents": {
+      "Kai": 9833,
+      "Lane": 14654,
+      "Morgan": 15426,
+      "Noor": 12891,
+      "Quinn": 10170
+    },
+    "outings_attended": {
+      "Kai": 8,
+      "Lane": 8,
+      "Morgan": 9,
+      "Noor": 8,
+      "Quinn": 7
+    },
+    "outings_fronted": {
+      "Kai": 3,
+      "Lane": 2,
+      "Morgan": 1,
+      "Noor": 2,
+      "Quinn": 1
+    },
+    "average_tip_tenths_of_percent": 177,
+    "tipped_receipt_count": 3,
+    "netting": [
+      {
+        "separate": 11,
+        "netted": 4,
+        "saved": 7
+      },
+      {
+        "separate": 11,
+        "netted": 4,
+        "saved": 7
+      },
+      {
+        "separate": 5,
+        "netted": 3,
+        "saved": 2
+      }
+    ],
+    "netting_total": {
+      "separate": 27,
+      "netted": 11,
+      "saved": 16
+    },
+    "settle_up_payments": [
+      [
+        {
+          "payer": "Noor",
+          "payee": "Kai",
+          "amount_cents": 2275
+        },
+        {
+          "payer": "Noor",
+          "payee": "Lane",
+          "amount_cents": 50
+        },
+        {
+          "payer": "Noor",
+          "payee": "Morgan",
+          "amount_cents": 2000
+        },
+        {
+          "payer": "Quinn",
+          "payee": "Lane",
+          "amount_cents": 1850
+        }
+      ],
+      [
+        {
+          "payer": "Lane",
+          "payee": "Kai",
+          "amount_cents": 6976
+        },
+        {
+          "payer": "Lane",
+          "payee": "Noor",
+          "amount_cents": 124
+        },
+        {
+          "payer": "Lane",
+          "payee": "Quinn",
+          "amount_cents": 60
+        },
+        {
+          "payer": "Morgan",
+          "payee": "Noor",
+          "amount_cents": 5056
+        }
+      ],
+      [
+        {
+          "payer": "Morgan",
+          "payee": "Kai",
+          "amount_cents": 3600
+        },
+        {
+          "payer": "Morgan",
+          "payee": "Lane",
+          "amount_cents": 120
+        },
+        {
+          "payer": "Noor",
+          "payee": "Lane",
+          "amount_cents": 3846
+        }
+      ]
+    ],
+    "open_balances_cents": {
+      "Kai": -1900,
+      "Lane": -1400,
+      "Morgan": -1900,
+      "Noor": 7100,
+      "Quinn": -1900
+    },
+    "awards": [
+      {
+        "key": "card_down",
+        "winners": [
+          "Kai"
+        ],
+        "why": "fronted 3 of 9 outings"
+      },
+      {
+        "key": "always_there",
+        "winners": [
+          "Morgan"
+        ],
+        "why": "came to 9 of 9 outings"
+      },
+      {
+        "key": "big_appetite",
+        "winners": [
+          "Lane"
+        ],
+        "why": "$105.54 across 5 itemized receipts"
+      },
+      {
+        "key": "sharing_is_caring",
+        "winners": [
+          "Lane",
+          "Morgan"
+        ],
+        "why": "shared 8 items with others"
+      },
+      {
+        "key": "netting_hero",
+        "winners": [],
+        "why": "netting saved 16 payments (27 → 11) across 3 settle-ups"
+      }
+    ]
+  }
+}

@@ -2,6 +2,17 @@
 // that message is what the page shows.
 
 import { useCallback, useEffect, useState } from "react";
+import { readViewerId } from "./viewer.js";
+
+/** Headers for every request. X-Viewer-Id is the "Viewing as" person, so the
+ *  API can refuse writes from someone who isn't in the group (decision 104).
+ *  A membership check, not login. */
+export function requestHeaders(hasBody, viewerId = readViewerId()) {
+  const headers = {};
+  if (hasBody) headers["Content-Type"] = "application/json";
+  if (viewerId !== null) headers["X-Viewer-Id"] = String(viewerId);
+  return headers;
+}
 
 export async function api(path, { method = "GET", body, signal } = {}) {
   let response;
@@ -9,7 +20,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     response = await fetch(`/api${path}`, {
       method,
       signal,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: requestHeaders(body !== undefined),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {

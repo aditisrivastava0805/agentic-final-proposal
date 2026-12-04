@@ -32,7 +32,14 @@ def db_path(tmp_path):
 
 @pytest.fixture
 def client(db_path):
-    return app_module.create_app(db_path).test_client()
+    return viewing_as(app_module.create_app(db_path).test_client())
+
+
+def viewing_as(client, name="Alex"):
+    """Decision 104: writes need a group member in X-Viewer-Id. Every request
+    from this client sends `name` (Alex is in all three seed groups)."""
+    client.environ_base["HTTP_X_VIEWER_ID"] = str(people_ids(client)[name])
+    return client
 
 
 def people_ids(client):
@@ -344,10 +351,10 @@ def test_seeded_groups_have_no_outings(client):
 
 
 def test_seed_runs_once_and_reset_reseeds(db_path):
-    client = app_module.create_app(db_path).test_client()
+    client = viewing_as(app_module.create_app(db_path).test_client())
     ids = people_ids(client)
     client.post("/api/groups", json={"name": "Extra", "member_ids": [ids["Alex"]]})
-    again = app_module.create_app(db_path).test_client()
+    again = viewing_as(app_module.create_app(db_path).test_client())
     assert len(again.get("/api/groups").get_json()) == 4
     assert len(again.get("/api/people").get_json()) == 12
     store.init_db(db_path, reset=True)
@@ -357,7 +364,8 @@ def test_seed_runs_once_and_reset_reseeds(db_path):
 def test_create_and_get_group(client):
     ids = people_ids(client)
     response = client.post("/api/groups", json={
-        "name": "Book club", "member_ids": [ids["Indy"], ids["Bob"]]})
+        "name": "Book club", "member_ids": [ids["Indy"], ids["Bob"]]},
+        headers={"X-Viewer-Id": str(ids["Indy"])})   # decision 104: include yourself
     assert response.status_code == 201
     group = response.get_json()
     assert group["name"] == "Book club"

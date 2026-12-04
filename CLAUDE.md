@@ -138,8 +138,9 @@ Adding an outing is a guided flow with Back and Next on each screen:
 6. Send notifications: each request's live status (pending, sending, delivered), Resume
    after an interruption, links to each friend's inbox.
 
-Pages: Home (your groups and balances), Create/edit group, Group hub (outings, running
-balances, Settle up), Add-outing flow, Outing detail, Settle-up status.
+Pages: Home (your groups and balances), Create/edit group, Group hub (a header with
+the viewer's balance and Settle up, then Outings / History / Insights tabs, decision
+105), Add-outing flow, Outing detail, Settle-up status.
 
 ## Step lifecycle (runner, unchanged)
 
@@ -329,6 +330,16 @@ Status is `PROVISIONAL` until the owner confirms.
 | 93 | Runner killed by a signal | A negative exit code shows as stopped with Resume and "Sending was stopped from outside (signal N)" | APPROVED |
 | 94 | Celebration | When a settle-up the viewer is watching completes: "Everyone's been asked! 🎉" and a full-window canvas confetti burst (two bottom-corner cannons, 160 + 40 pieces, about 2.8 s, colors read from tokens, pointer-events none), hand-rolled with no dependency. Once per settle-up (a ref plus the celebrated ids in `sessionStorage`). Reduced motion: no particles, a single 200 ms scale-in of the heading. `jsdom` is a test-only devDependency for the component tests | APPROVED |
 | 95 | Avatar colors | FNV-1a hash of the name, its top bits choosing one of the six existing avatar tokens (token values unchanged). The Sushi crew's seven people get five colors, with no pale blue | APPROVED |
+| 96 | Seeded sample history (X1) | `--demo` / `--demo-slow` add a "Roommates" group (Kai, Lane, Morgan, Noor, Quinn; fake names) with 9 outings, Sep-Nov 2026, read from `tests/fixtures/groups/roommates_history.json`, so seed and tests can't drift. Skipped if a Roommates group exists; `--reset` wipes it; plain `python app.py` never adds it. Sushi crew and the base seed are unchanged | APPROVED |
+| 97 | Seeded settle-ups | Outings 1-8 are in 3 completed settle-ups inserted directly into `app.db` with `settle_ups.seeded = 1` (column added to old databases on start), never through `runner.py` or the service, so `service.log` and the inbox show only live actions. Their status page shows each payment as "Sample, never sent", no inbox link, no confetti; the hub's past list says "sample". Outing 9 stays open | APPROVED |
+| 98 | Payments saved by netting | `split.netting_counts(events)` returns (separate, netted) using `split()` as is: a count, no new algorithm. The hub's separate count (decision 78) and insights both use it, and a later "Show the math" can reuse it | APPROVED |
+| 99 | Average tip base | Mean over itemized receipts with a tip of tip ÷ item subtotal **before discounts** (positive-price items), how restaurants tip: sushi is 2340 ÷ 11700 = 20.0%. Insight only; split shares are unchanged (tax and tip are still allocated on the post-discount subtotal, decision 15). A ratio, not money: exact Fraction, rounded half up to 0.1%. Even splits and untipped receipts are left out | APPROVED |
+| 100 | Insights (`insights.py`) | A pure function: group data in (members, outings as split.py events, settle-ups), dict out; no Flask or database, so unit-tested directly. `GET /api/groups/<id>/insights`, read-only. Covers every outing (open, settling, settled). Spend = sum of each outing's own split.py shares. Attended = on an item or even split (paying alone doesn't count); fronted = paid a receipt in it | APPROVED |
+| 101 | Awards | Card Down (fronted most outings), Always There (attended most), Big Appetite (highest average itemized share), Sharing Is Caring (on the most positive-price items with 2+ sharers; discounts and even splits don't count, so an evenly-splitting group never gets it), Netting Hero (a group award, no person: total saved ≥ 1). Only with ≥ 2 outings; an award whose best is 0 is left out; ties are co-winners, alphabetical; each has a one-line why built in Python. None about owing money | APPROVED |
+| 102 | Big Appetite display | Ranked by the exact average (Fraction) of a person's split.py share of each itemized receipt they ate from; the why shows total and count ("$105.54 across 5 itemized receipts"), so no money is rounded outside split.py | APPROVED |
+| 103 | Insights panel | The group hub's Insights tab (decision 105; was a collapsed card at the bottom); it fetches the first time the tab opens. Stat tiles (total spent, average tip, payments saved), each settle-up's saving, per-person spend, and award cards with the emoji on a `--color-accent` badge (fill only). An empty state with no outings; "Awards appear after 2 outings" with one | APPROVED |
+| 104 | Membership check on writes | The frontend sends the "Viewing as" person in an `X-Viewer-Id` header on every request. Every write on a group (save outing, invite, Approve, Resume; S4's edit and delete must use the same `require_member`) answers 403 "You're not in this group. Switch Viewing as to a member to make changes." to a non-member, and 403 "Pick who you are (Viewing as) first." with no or an unknown viewer; nothing is written. Creating a group needs a viewer who is one of its members (403 "Include yourself in the group."). Reads, preview and receipt-total stay open (decision 77). The hub, Approve and status pages hide Add outing, Settle up, Approve and Resume for non-members and show the note instead; add-outing step 1 lists only the viewer's groups. **A membership check, not authentication**: anyone can still pick anyone (X2 replaces it). Phase-2 test clients send Alex by default | APPROVED |
+| 105 | Group hub tabs | A header above the tabs: group name, member avatars, the viewer's balance line ("You owe $19.00 · 1 open outing") with the payment count ("6 payments settle everything (instead of 8)"), and Settle up for members (the not-a-member note otherwise); an unfinished settle-up's card sits under it. Tabs: **Outings** (default: Add an outing, open outings, the who-pays-whom preview and everyone's balance, then settled outings), **History** (past settle-ups, "sample" included), **Insights**. The tab is in the URL query (`?tab=history`, `?tab=insights`; none for Outings), each click pushes history so back/forward and refresh keep it; an unknown value means Outings. ARIA tabs with a roving tabIndex and ←/→/Home/End. A tab mounts on first visit and stays mounted (hidden), so Insights fetches once | APPROVED |
 
 ## Milestones
 
@@ -372,11 +383,11 @@ One at a time, each with its own plan and approval.
 
 | # | Feature | Catches |
 |---|---|---|
-| X1 | Insights page: who pays most often, spending per person per month, biggest outings | Every metric computed in Python and tested against hand-worked numbers before it is charted |
+| X1 | Group insights and awards on the group hub, with seeded Roommates history (decisions 96-103) | Every metric computed in Python and tested against hand-worked numbers (`group_two_outings`, `roommates_history`) |
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W4 (Polish and handoff): parts A-D built**; awaiting the owner's click-through and decision on merging `web-app` into `main`. W1, W2 and W3 are done.
+Current milestone: **X1 (Group insights + awards): built on branch `stretch/insights`** (off the `demo-ready` tag); plus the membership check on writes (decision 104); awaiting the owner's click-through. W1-W4 are done (W4's merge of `web-app` into `main` still awaits the owner).
 
 ## Known limitations (document, do not fix)
 
@@ -390,7 +401,11 @@ Current milestone: **W4 (Polish and handoff): parts A-D built**; awaiting the ow
   exponential.
 - Shares are equal among the people on an item; partial shares ("had a little") are not
   supported until S2.
-- "Viewing as" is not authentication: anyone can pick any name.
+- "Viewing as" is not authentication: anyone can pick any name. The membership check
+  on writes (decision 104) trusts the `X-Viewer-Id` header, so it stops honest mistakes,
+  not someone who sends a member's id on purpose.
+- Insights spend adds up each outing's own shares, while the hub rounds once across
+  the open outings (decision 50), so the two can differ by a cent for a person.
 - If the app process is hard-killed while a runner is sending, the runner child keeps
   going for a moment. After restarting the app, wait a few seconds before Resume (two
   runners on one run database is the "one runner per database" limit above).

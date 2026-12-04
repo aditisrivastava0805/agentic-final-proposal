@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useApi } from "../api.js";
-import { readViewerId, writeViewerId } from "../viewer.js";
+import { NOT_MEMBER_NOTE, readViewerId, writeViewerId } from "../viewer.js";
 import Avatar from "./Avatar.jsx";
 import Button from "./Button.jsx";
 import Card from "./Card.jsx";
@@ -10,6 +10,16 @@ import { PeoplePicker } from "./PersonChip.jsx";
 import { ErrorMessage, Loading } from "./States.jsx";
 
 const ViewerContext = createContext(null);
+
+/** Shown instead of Add outing, Settle up, Approve or Resume to someone who
+ *  isn't in the group (decision 104). Reading stays open to everyone. */
+export function NotMemberNote() {
+  return (
+    <Card className="next-step">
+      <p className="muted" role="note">👀 {NOT_MEMBER_NOTE}</p>
+    </Card>
+  );
+}
 
 export function ViewerProvider({ children }) {
   const people = useApi("/people");

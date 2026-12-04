@@ -18,7 +18,7 @@ import pytest
 
 import app as app_module
 import store
-from test_app import group_id, people_ids
+from test_app import group_id, people_ids, viewing_as
 from test_balances import GROUP_FIXTURE, get_balances, home, post_group_fixture
 
 EXPECTED = GROUP_FIXTURE["expected"]["payments"]
@@ -30,7 +30,7 @@ def make_app(tmp_path, service=None, demo=False):
     """The app with its data in tmp_path/data, sending to `service`."""
     flask_app = app_module.create_app(
         tmp_path / "data" / "app.db", service_url=service.url if service else None, demo=demo)
-    return flask_app, flask_app.test_client()
+    return flask_app, viewing_as(flask_app.test_client())
 
 
 @pytest.fixture
@@ -193,7 +193,7 @@ def test_concurrent_approves_create_one_settle_up(tmp_path, app_and_client, serv
     results = []
 
     def submit():
-        r = flask_app.test_client().post(f"/api/groups/{gid}/settle-ups", json=body)
+        r = viewing_as(flask_app.test_client()).post(f"/api/groups/{gid}/settle-ups", json=body)
         results.append((r.status_code, r.get_json()["id"]))
 
     threads = [threading.Thread(target=submit) for _ in range(5)]

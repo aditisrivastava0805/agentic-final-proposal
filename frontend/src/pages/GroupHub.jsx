@@ -1,24 +1,35 @@
-// Group hub: running balances across the group's open outings, the fewest
-// payments that would settle them (decisions 49, 50), any settle-up still on
-// its way, and the outings list.
+// Group hub: a header (members, the viewer's balance, Settle up) above three
+// tabs kept in the URL (decision 105): Outings (open outings, the fewest
+// payments that would settle them, everyone's balance, settled outings;
+// decisions 49, 50), History (past settle-ups) and Insights (X1).
 // Every amount comes from the API; this page only formats and orders them.
 
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api.js";
 import Avatar, { AvatarStack } from "../components/Avatar.jsx";
-import BalanceBadge, { BigBalance } from "../components/BalanceBadge.jsx";
+import BalanceBadge from "../components/BalanceBadge.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import InsightsPanel from "../components/InsightsPanel.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
-import { useViewer } from "../components/Viewer.jsx";
+import Tabs, { TabPanel } from "../components/Tabs.jsx";
+import { NotMemberNote, useViewer } from "../components/Viewer.jsx";
 import { nothingOpenWords, outingStatusBadge } from "../settleup.js";
-import { paymentWords } from "../viewer.js";
+import { HUB_TABS, searchForTab, tabFromSearch } from "../hubTabs.js";
+import { balanceWords, isMember, paymentWords } from "../viewer.js";
 
 export default function GroupHub() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { viewerId } = useViewer();
+  const [search, setSearch] = useSearchParams();
+  const tab = tabFromSearch(search);
+  // A tab mounts on its first visit and then stays (hidden), so going back to
+  // Insights doesn't fetch it again.
+  const [visited, setVisited] = useState(() => new Set([tab]));
+  if (!visited.has(tab)) setVisited(new Set([...visited, tab]));
   const group = useApi(`/groups/${encodeURIComponent(id)}`);
   const balances = useApi(`/groups/${encodeURIComponent(id)}/balances`);
   const back = <Link className="back-link" to="/">← Your groups</Link>;
@@ -46,45 +57,105 @@ export default function GroupHub() {
 
   const g = group.data;
   const b = balances.data;
-  const add = () => navigate("/outings/new", { state: { groupId: g.id } });
-  const me = b.people.find((p) => p.id === viewerId);
-  // You first, then everyone else by name (the API already sorts by name).
-  const people = me ? [me, ...b.people.filter((p) => p !== me)] : b.people;
+  // Decision 104: only members can change the group; everyone can read it.
+  const member = isMember(g.members, viewerId);
+  // Pushes a history entry, so back/forward move between tabs (decision 105).
+  const select = (key) => setSearch(searchForTab(key));
+  const panel = (key, content) => visited.has(key) && (
+    <TabPanel idBase="hub" tabKey={key} selected={tab}>{content}</TabPanel>
+  );
 
   return (
     <div className="stack">
       {back}
-      <header className="page-header">
-        <div className="stack-tight">
-          <h1 className="display">{g.name}</h1>
-          <AvatarStack people={g.members} />
-        </div>
-        <Button onClick={add}>Add an outing</Button>
-      </header>
+      <HubHeader g={g} b={b} viewerId={viewerId} member={member}
+                 onSettle={() => navigate(`/groups/${g.id}/settle-up`)} />
+      {!member && <NotMemberNote />}
+      {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} member={member} />}
 
-      {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} />}
+      <Tabs tabs={HUB_TABS} selected={tab} onSelect={select} idBase="hub" label={`${g.name} sections`} />
+      {panel("outings", (
+        <OutingsTab g={g} b={b} viewerId={viewerId} member={member}
+                    onAdd={() => navigate("/outings/new", { state: { groupId: g.id } })} />
+      ))}
+      {panel("history", <HistoryTab settleUps={b.settle_ups.filter((s) => s.state === "completed")} />)}
+      {panel("insights", <InsightsPanel groupId={g.id} outingCount={g.outings.length} />)}
+    </div>
+  );
+}
+
+/** Above the tabs: who's in the group, where the viewer stands, and Settle up. */
+function HubHeader({ g, b, viewerId, member, onSettle }) {
+  const me = b.people.find((p) => p.id === viewerId);
+  const open = b.unsettled_outing_count;
+  const count = b.payments.length;
+  const separately = b.payments_if_settled_separately_count;
+  const canSettle = member && open > 0;
+  return (
+    <header className="page-header hub-header">
+      <div className="stack-tight">
+        <h1 className="display">{g.name}</h1>
+        <AvatarStack people={g.members} />
+        {open > 0 && (
+          <>
+            <p className="hub-balance">
+              {me && <strong>{capitalize(balanceWords(me.balance_cents, true))}</strong>}
+              {me && " · "}{open} open {open === 1 ? "outing" : "outings"}
+            </p>
+            {count > 0 && (
+              <p className="muted small">
+                {count} {count === 1 ? "payment settles" : "payments settle"} everything
+                {separately > count && ` (instead of ${separately})`}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      {canSettle && (
+        <div className="stack-tight hub-settle">
+          <Button variant="secondary" onClick={onSettle}
+                  disabled={Boolean(b.unfinished_settle_up)}>Settle up</Button>
+          {b.unfinished_settle_up && (
+            <p className="muted small">Once the settle-up below has finished.</p>
+          )}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Open outings, what settling them would take, then the settled ones. */
+function OutingsTab({ g, b, viewerId, member, onAdd }) {
+  const open = g.outings.filter((o) => o.status === "open");
+  const settled = g.outings.filter((o) => o.status !== "open");
+  const me = b.people.find((p) => p.id === viewerId);
+  // You first, then everyone else by name (the API already sorts by name).
+  const people = me ? [me, ...b.people.filter((p) => p !== me)] : b.people;
+  return (
+    <>
+      {member && (
+        <div className="tab-actions">
+          <Button onClick={onAdd}>Add an outing</Button>
+        </div>
+      )}
 
       {g.outings.length === 0 ? (
         <Card>
           <EmptyState emoji="🍣" text="No outings yet. Add your first one!" />
         </Card>
-      ) : b.unsettled_outing_count === 0 ? (
+      ) : open.length === 0 ? (
         // Only once nothing is still being sent (decision 81), and "All square"
         // only if no requests went out (decision 87).
         !b.unfinished_settle_up && <NothingOpen settleUps={b.settle_ups} />
       ) : (
         <>
-          {me && (
-            <Card>
-              <BigBalance cents={me.balance_cents} />
-              <p className="muted small">
-                Across {b.unsettled_outing_count} unsettled{" "}
-                {b.unsettled_outing_count === 1 ? "outing" : "outings"}
-              </p>
-            </Card>
-          )}
-          <SettlePreview balances={b} viewerId={viewerId}
-            onSettle={b.unfinished_settle_up ? null : () => navigate(`/groups/${g.id}/settle-up`)} />
+          <h2 className="heading">Open outings</h2>
+          <OutingList outings={open} />
+          <SettlePreview balances={b} viewerId={viewerId} />
           <h2 className="heading section-title">Everyone's balance</h2>
           <Card>
             <ul className="lines">
@@ -107,34 +178,49 @@ export default function GroupHub() {
         </>
       )}
 
-      {g.outings.length > 0 && (
+      {settled.length > 0 && (
         <>
-          <h2 className="heading section-title">Outings</h2>
-          <Card>
-            <ul className="lines">
-              {g.outings.map((o) => {
-                const badge = outingStatusBadge(o.status);
-                return (
-                  <li key={o.id}>
-                    <Link className="line line-link" to={`/outings/${o.id}`}>
-                      <span className="line-name">
-                        {o.title}
-                        {o.date && <span className="muted small"> · {o.date}</span>}
-                      </span>
-                      {badge && <span className={`badge badge-${badge.tone}`}>{badge.label}</span>}
-                      <Money cents={o.total_cents} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
+          <h2 className="heading section-title">Settled outings</h2>
+          <OutingList outings={settled} />
         </>
       )}
-
-      <PastSettleUps settleUps={b.settle_ups.filter((s) => s.state === "completed")} />
-    </div>
+    </>
   );
+}
+
+function OutingList({ outings }) {
+  return (
+    <Card>
+      <ul className="lines">
+        {outings.map((o) => {
+          const badge = outingStatusBadge(o.status);
+          return (
+            <li key={o.id}>
+              <Link className="line line-link" to={`/outings/${o.id}`}>
+                <span className="line-name">
+                  {o.title}
+                  {o.date && <span className="muted small"> · {o.date}</span>}
+                </span>
+                {badge && <span className={`badge badge-${badge.tone}`}>{badge.label}</span>}
+                <Money cents={o.total_cents} />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function HistoryTab({ settleUps }) {
+  if (settleUps.length === 0) {
+    return (
+      <Card>
+        <EmptyState emoji="📜" text="No settle-ups yet. Finished ones will show up here." />
+      </Card>
+    );
+  }
+  return <PastSettleUps settleUps={settleUps} />;
 }
 
 /** Every outing is in a finished settle-up. Requests sent isn't money paid. */
@@ -152,7 +238,7 @@ function NothingOpen({ settleUps }) {
 }
 
 /** A settle-up that hasn't finished: still sending, or stopped and waiting for Resume. */
-function SettlingCard({ settleUp }) {
+function SettlingCard({ settleUp, member }) {
   const sending = settleUp.state === "sending";
   return (
     <Card className="stack-tight">
@@ -170,28 +256,27 @@ function SettlingCard({ settleUp }) {
       </p>
       {/* Secondary: "Add an outing" is this page's one primary button (DESIGN.md). */}
       <Link className="btn btn-secondary" to={`/settle-ups/${settleUp.id}`}>
-        {sending ? "Watch it send" : "Resume"}
+        {sending || !member ? "Watch it send" : "Resume"}
       </Link>
     </Card>
   );
 }
 
 function PastSettleUps({ settleUps }) {
-  if (settleUps.length === 0) return null;
   return (
     <>
-      <h2 className="heading section-title">Past settle-ups</h2>
       <Card>
         <ul className="lines">
           {settleUps.map((s) => (
             <li key={s.id}>
               <Link className="line line-link" to={`/settle-ups/${s.id}`}>
                 <span className="line-name">
-                  Requests sent
+                  {s.seeded ? "Sample settle-up" : "Requests sent"}
                   <span className="muted small">
                     {" · "}{new Date(s.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </span>
                 </span>
+                {s.seeded && <span className="badge badge-settled">sample</span>}
                 <span className="muted small">
                   {s.payment_count} {s.payment_count === 1 ? "request" : "requests"}
                 </span>
@@ -204,7 +289,7 @@ function PastSettleUps({ settleUps }) {
   );
 }
 
-function SettlePreview({ balances: b, viewerId, onSettle }) {
+function SettlePreview({ balances: b, viewerId }) {
   const count = b.payments.length;
   const separately = b.payments_if_settled_separately_count;
   return (
@@ -232,10 +317,6 @@ function SettlePreview({ balances: b, viewerId, onSettle }) {
             from each outing's own totals.
           </p>
         </>
-      )}
-      <Button variant="secondary" onClick={onSettle ?? undefined} disabled={!onSettle}>Settle up</Button>
-      {!onSettle && (
-        <p className="muted small">You can settle these once the settle-up above has finished.</p>
       )}
     </Card>
   );

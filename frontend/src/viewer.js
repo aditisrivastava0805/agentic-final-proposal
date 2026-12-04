@@ -39,6 +39,15 @@ export function writeViewerId(id, storage = defaultStorage()) {
   }
 }
 
+/** Is the viewer one of these members? Only members can change a group
+ *  (decision 104); everyone else sees it read-only. */
+export function isMember(members, viewerId) {
+  return viewerId !== null && (members ?? []).some((m) => m.id === viewerId);
+}
+
+export const NOT_MEMBER_NOTE =
+  "You're not in this group — switch Viewing as to a member to make changes.";
+
 /** A balance from the API in words. Pass you=true for the viewer; otherwise the
  *  words follow the person's name ("Drew" + "owes $9.22"). Formatting only. */
 export function balanceWords(cents, you = false) {

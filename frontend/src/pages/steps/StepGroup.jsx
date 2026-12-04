@@ -12,16 +12,21 @@ import { TextInput } from "../../components/Field.jsx";
 import { PeoplePicker } from "../../components/PersonChip.jsx";
 import StepHeader, { StepFooter } from "../../components/StepHeader.jsx";
 import { ErrorMessage, Loading } from "../../components/States.jsx";
+import { useViewer } from "../../components/Viewer.jsx";
+import { isMember, NOT_MEMBER_NOTE } from "../../viewer.js";
 
 export default function StepGroup({ draft, setDraft, group, goTo }) {
   const navigate = useNavigate();
-  const groups = useApi("/groups");
+  const { viewerId } = useViewer();
+  // Decision 104: you can only add an outing to a group you're in.
+  const groups = useApi(viewerId === null ? null : `/people/${viewerId}/groups`);
   const people = useApi("/people");
   const [creating, setCreating] = useState(false);
   // Errors show after the first Next, then update as the fields change.
   const [tried, setTried] = useState(false);
   const found = {};
   if (draft.groupId === null) found.group = "Pick a group first";
+  else if (group.data && !isMember(group.data.members, viewerId)) found.group = NOT_MEMBER_NOTE;
   if (draft.title.trim() === "") found.title = "Give the outing a name, like \"Sushi night\"";
   const errors = tried ? found : {};
 
@@ -54,7 +59,7 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
                       onClick={() => pick(g.id)}>
                 <span className="option-title">{g.name}</span>
                 <span className="muted small">
-                  {g.member_count} {g.member_count === 1 ? "person" : "people"}
+                  {g.members.length} {g.members.length === 1 ? "person" : "people"}
                 </span>
               </button>
             ))}
@@ -62,7 +67,7 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
         )}
         {errors.group && <p className="field-error">{errors.group}</p>}
         {creating ? (
-          <CreateGroup people={people} onCancel={() => setCreating(false)}
+          <CreateGroup people={people} viewerId={viewerId} onCancel={() => setCreating(false)}
                        onCreated={(g) => { setCreating(false); groups.reload(); pick(g.id); }} />
         ) : (
           <Button variant="text" onClick={() => setCreating(true)}>+ Create a group</Button>
@@ -90,9 +95,10 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
   );
 }
 
-function CreateGroup({ people, onCreated, onCancel }) {
+function CreateGroup({ people, viewerId, onCreated, onCancel }) {
   const [name, setName] = useState("");
-  const [members, setMembers] = useState([]);
+  // You're in a group you create (decision 104), so you start picked.
+  const [members, setMembers] = useState(viewerId === null ? [] : [viewerId]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
