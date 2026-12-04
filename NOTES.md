@@ -858,3 +858,33 @@ app.
   (decision 109); no test depended on it.
 
 pytest 294 (was 284), vitest 165 (was 154).
+
+## 2026-12-04: Fix: hub tabs showed every panel at once (`370446f`)
+
+**Bug.** On the group hub, the Outings / History / Insights tabs switched their selected
+state, but every panel already visited stayed on screen.
+
+**How the cause was found.** GroupHub.jsx has only the tabbed layout. The "more changes"
+commit (`2fc3206`) and the PR #3 merge left no copy of the old single-page layout:
+GroupHub.jsx, Tabs.jsx and app.css are identical to the tabs commit `99610f6`. Panels
+mount on first visit and then stay mounted with the `hidden` attribute (decision 105).
+`TabPanel` also has the `.stack` class, and `.stack { display: flex }` is page CSS,
+which beats the browser's built-in `[hidden] { display: none }`. So a hidden panel
+still showed as flex.
+
+**Why the tests missed it.** `hubTabs.test.js` checks `panel.hidden`, which only reads
+the attribute. And vitest swaps CSS imports, even `?raw`, for empty strings, so no test
+ever ran with app.css loaded. A probe showed that a hidden `.stack` element computes to
+`display: flex` once app.css is in the document.
+
+**Failing test first.** `frontend/src/hubPanels.test.js` reads `tokens.css` and
+`app.css` from disk into a `<style>` and checks which panels are actually displayed:
+each tab in turn, revisits after all three are mounted, and `?tab=history` on load. On
+the old CSS both tests failed (`['outings', 'history']` showing together).
+
+**Fix.** One rule in app.css: `[hidden] { display: none !important; }`, so the
+attribute always hides whatever class sets display. Panels stay mounted, so Insights
+still fetches once. `frontend/dist` rebuilt; a second build gives the same file names,
+so dist matches the source. No server, API, insights or mark-paid code changed.
+
+pytest 294 (unchanged), vitest 165 (was 163).
