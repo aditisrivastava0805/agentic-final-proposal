@@ -14,6 +14,8 @@ on Approve never creates a second settle-up or asks anyone twice.
 
 ## Quick start
 
+Walkthrough: [DEMO.md](DEMO.md), a click-by-click tour with numbers you can check.
+
 You need Python 3.14 (tested with 3.14.5). Node is **not** needed to run the app.
 
 ```
@@ -41,8 +43,8 @@ requests show up on the service's read-only inbox page
 | `.venv/bin/python app.py` | Start the app (8000) and the payment service (8001) |
 | `.venv/bin/python app.py --reset` | First delete all app data, the inbox and every run, then reseed the demo people and groups |
 | `.venv/bin/python app.py --demo` | Also show "crash on payment K" on the settle-up screen and the runner's log on the status page |
-| `.venv/bin/python app.py --reset --demo` | A clean start for the browser demo ([DEMO.md](DEMO.md)) |
-| `.venv/bin/python app.py --demo-slow` | `--demo`, plus the payment service answers 2 s after recording each request, so `pkill -9 -f runner.py` mid-send is a real crash in window C ([DEMO.md](DEMO.md)) |
+| `.venv/bin/python app.py --reset --demo` | A clean start for the walkthrough ([DEMO.md](DEMO.md)) |
+| `.venv/bin/python app.py --demo-slow` | `--demo`, plus the payment service answers 2 s after recording each request, so `pkill -9 -f runner.py` mid-send is a real crash in window C (walkthrough: [DEMO.md](DEMO.md), section 7) |
 | `--port N` | App port (default 8000) |
 | `--service-port N` | Payment service port (default 8001; a free port is picked if it's taken, and printed) |
 | `--host 0.0.0.0` | Listen on your network, to open the app from a phone at `http://<your LAN IP>:8000` |
@@ -119,8 +121,8 @@ into 6 payment requests, then runs two rounds:
 
 Open the inbox at `http://127.0.0.1:8765/inbox` (the script prints the address each
 round; it picks a free port if 8765 is busy). It refreshes every 2 seconds and marks
-a request whose idempotency key was applied more than once `DUPLICATE`. See
-[DEMO.md](DEMO.md) for both demos step by step.
+a request whose idempotency key was applied more than once `DUPLICATE`. The
+walkthrough, [DEMO.md](DEMO.md), covers both demos step by step.
 
 ## Components
 
