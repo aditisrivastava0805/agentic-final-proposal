@@ -138,8 +138,9 @@ Adding an outing is a guided flow with Back and Next on each screen:
 6. Send notifications: each request's live status (pending, sending, delivered), Resume
    after an interruption, links to each friend's inbox.
 
-Pages: Home (your groups and balances), Create/edit group, Group hub (outings, running
-balances, Settle up), Add-outing flow, Outing detail, Settle-up status.
+Pages: Home (your groups and balances), Create/edit group, Group hub (a header with
+the viewer's balance and Settle up, then Outings / History / Insights tabs, decision
+105), Add-outing flow, Outing detail, Settle-up status.
 
 ## Step lifecycle (runner, unchanged)
 
@@ -336,8 +337,9 @@ Status is `PROVISIONAL` until the owner confirms.
 | 100 | Insights (`insights.py`) | A pure function: group data in (members, outings as split.py events, settle-ups), dict out; no Flask or database, so unit-tested directly. `GET /api/groups/<id>/insights`, read-only. Covers every outing (open, settling, settled). Spend = sum of each outing's own split.py shares. Attended = on an item or even split (paying alone doesn't count); fronted = paid a receipt in it | APPROVED |
 | 101 | Awards | Card Down (fronted most outings), Always There (attended most), Big Appetite (highest average itemized share), Sharing Is Caring (on the most positive-price items with 2+ sharers; discounts and even splits don't count, so an evenly-splitting group never gets it), Netting Hero (a group award, no person: total saved ≥ 1). Only with ≥ 2 outings; an award whose best is 0 is left out; ties are co-winners, alphabetical; each has a one-line why built in Python. None about owing money | APPROVED |
 | 102 | Big Appetite display | Ranked by the exact average (Fraction) of a person's split.py share of each itemized receipt they ate from; the why shows total and count ("$105.54 across 5 itemized receipts"), so no money is rounded outside split.py | APPROVED |
-| 103 | Insights panel | A collapsed "Group insights" card at the bottom of the group hub; first open fetches. Stat tiles (total spent, average tip, payments saved), each settle-up's saving, per-person spend, and award cards with the emoji on a `--color-accent` badge (fill only). Hidden with no outings; "Awards appear after 2 outings" with one | APPROVED |
+| 103 | Insights panel | The group hub's Insights tab (decision 105; was a collapsed card at the bottom); it fetches the first time the tab opens. Stat tiles (total spent, average tip, payments saved), each settle-up's saving, per-person spend, and award cards with the emoji on a `--color-accent` badge (fill only). An empty state with no outings; "Awards appear after 2 outings" with one | APPROVED |
 | 104 | Membership check on writes | The frontend sends the "Viewing as" person in an `X-Viewer-Id` header on every request. Every write on a group (save outing, invite, Approve, Resume; S4's edit and delete must use the same `require_member`) answers 403 "You're not in this group. Switch Viewing as to a member to make changes." to a non-member, and 403 "Pick who you are (Viewing as) first." with no or an unknown viewer; nothing is written. Creating a group needs a viewer who is one of its members (403 "Include yourself in the group."). Reads, preview and receipt-total stay open (decision 77). The hub, Approve and status pages hide Add outing, Settle up, Approve and Resume for non-members and show the note instead; add-outing step 1 lists only the viewer's groups. **A membership check, not authentication**: anyone can still pick anyone (X2 replaces it). Phase-2 test clients send Alex by default | APPROVED |
+| 105 | Group hub tabs | A header above the tabs: group name, member avatars, the viewer's balance line ("You owe $19.00 · 1 open outing") with the payment count ("6 payments settle everything (instead of 8)"), and Settle up for members (the not-a-member note otherwise); an unfinished settle-up's card sits under it. Tabs: **Outings** (default: Add an outing, open outings, the who-pays-whom preview and everyone's balance, then settled outings), **History** (past settle-ups, "sample" included), **Insights**. The tab is in the URL query (`?tab=history`, `?tab=insights`; none for Outings), each click pushes history so back/forward and refresh keep it; an unknown value means Outings. ARIA tabs with a roving tabIndex and ←/→/Home/End. A tab mounts on first visit and stays mounted (hidden), so Insights fetches once | APPROVED |
 
 ## Milestones
 

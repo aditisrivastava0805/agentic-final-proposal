@@ -421,14 +421,6 @@ button, input { font: inherit; color: inherit; }
 
 /* --- group insights and awards (X1) ------------------------------------------ */
 
-.insights-toggle {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
-  width: 100%; min-height: 44px; padding: 0;
-  background: none; border: 0; color: inherit; text-align: left; cursor: pointer;
-}
-.insights-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
-.insights-toggle[aria-expanded="true"] { margin-bottom: var(--space-4); }
-.insights-chevron { color: var(--color-text-muted); }
 .subheading { font: var(--text-body); font-weight: 700; }
 
 .stat-grid {
@@ -469,3 +461,27 @@ button, input { font: inherit; color: inherit; }
   display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
+
+/* --- group hub tabs (decision 105) ------------------------------------------ */
+
+.hub-header { align-items: flex-start; }
+.hub-balance { font: var(--text-body); }
+.hub-settle { align-items: flex-end; text-align: right; }
+.tabs {
+  display: flex; gap: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  overflow-x: auto;              /* never needed for three short labels; a safety net */
+}
+.tab {
+  min-height: 44px; padding: var(--space-2) var(--space-4);
+  background: none; border: 0; border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  font: var(--text-body); font-weight: 600; color: var(--color-text-muted);
+  cursor: pointer; white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
+}
+.tab:hover { color: var(--color-text); }
+.tab-selected { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+.tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.tab-panel:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
+.tab-actions { display: flex; justify-content: flex-end; }

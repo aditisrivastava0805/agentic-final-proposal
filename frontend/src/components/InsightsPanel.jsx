@@ -1,44 +1,34 @@
-// Group insights (X1): a collapsed card on the group hub. Opening it fetches
-// GET /api/groups/<id>/insights once; everything shown is computed in Python
+// Group insights (X1): the hub's Insights tab (decision 105). It mounts the
+// first time the tab opens, which is when it fetches
+// GET /api/groups/<id>/insights; everything shown is computed in Python
 // (insights.py from split.py's shares) and only formatted here.
 
-import { useState } from "react";
 import { useApi } from "../api.js";
 import { awardsNote, plural, savingText, shortDate, tipText } from "../insights.js";
 import AwardCard from "./AwardCard.jsx";
 import Avatar from "./Avatar.jsx";
 import Card from "./Card.jsx";
 import Money from "./Money.jsx";
-import { ErrorMessage, Loading } from "./States.jsx";
+import { EmptyState, ErrorMessage, Loading } from "./States.jsx";
 
 export default function InsightsPanel({ groupId, outingCount }) {
-  const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(false);   // fetch on first open, keep afterwards
-  const insights = useApi(opened ? `/groups/${encodeURIComponent(groupId)}/insights` : null);
-  if (outingCount === 0) return null;
-
-  const toggle = () => {
-    setOpen((o) => !o);
-    setOpened(true);
-  };
-
+  const insights = useApi(outingCount === 0 ? null : `/groups/${encodeURIComponent(groupId)}/insights`);
+  if (outingCount === 0) {
+    return (
+      <Card>
+        <EmptyState emoji="✨" text="Insights and awards appear once the group has outings." />
+      </Card>
+    );
+  }
   return (
-    <Card className="insights">
-      <button type="button" className="insights-toggle" aria-expanded={open}
-        aria-controls="insights-body" onClick={toggle}>
-        <span className="heading">Group insights ✨</span>
-        <span className="insights-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
-      </button>
-      {open && (
-        <div id="insights-body" className="stack">
-          {insights.error ? (
-            <ErrorMessage message={insights.error} onRetry={insights.reload} />
-          ) : !insights.data ? (
-            <Loading label="Adding things up…" />
-          ) : (
-            <InsightsBody data={insights.data} />
-          )}
-        </div>
+    <Card className="insights stack">
+      <h2 className="heading">Group insights ✨</h2>
+      {insights.error ? (
+        <ErrorMessage message={insights.error} onRetry={insights.reload} />
+      ) : !insights.data ? (
+        <Loading label="Adding things up…" />
+      ) : (
+        <InsightsBody data={insights.data} />
       )}
     </Card>
   );

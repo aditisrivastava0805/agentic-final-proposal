@@ -51,7 +51,6 @@ function respond(...answers) {
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const render = (el) => act(() => root.render(el));
 const text = () => container.textContent;
-const toggle = () => container.querySelector(".insights-toggle");
 const click = (el) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 
 beforeEach(() => {
@@ -68,20 +67,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// --- the panel --------------------------------------------------------------------
+// --- the panel (the hub's Insights tab, decision 105) ---------------------------------
 
-test("the panel starts collapsed and fetches nothing until opened", async () => {
-  render(h(InsightsPanel, { groupId: 4, outingCount: 9 }));
-  expect(toggle().getAttribute("aria-expanded")).toBe("false");
-  expect(text()).not.toContain("Total spent");
-  expect(fetchMock).not.toHaveBeenCalled();
+const mount = (props) => act(async () => { root.render(h(InsightsPanel, props)); });
 
+test("the panel fetches on mount and shows totals, tip and savings", async () => {
   respond([200, ROOMMATES]);
-  await click(toggle());
-  expect(toggle().getAttribute("aria-expanded")).toBe("true");
-  expect(fetchMock).toHaveBeenCalledWith("/api/groups/4/insights", expect.anything());
+  await mount({ groupId: 4, outingCount: 9 });
   await flush();
-
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith("/api/groups/4/insights", expect.anything());
   expect(text()).toContain("$629.74");
   expect(text()).toContain("17.7%");
   expect(text()).toContain("27 → 11 across 1 settle-up");
@@ -93,52 +88,37 @@ test("the panel starts collapsed and fetches nothing until opened", async () => 
 
 test("while loading, the panel says so", async () => {
   fetchMock.mockReturnValueOnce(new Promise(() => {}));   // never answers
-  render(h(InsightsPanel, { groupId: 4, outingCount: 9 }));
-  await click(toggle());
+  await mount({ groupId: 4, outingCount: 9 });
   expect(container.querySelector("[role=status]").textContent).toContain("Adding things up…");
 });
 
 test("people are listed by spend, highest first", async () => {
   respond([200, ROOMMATES]);
-  render(h(InsightsPanel, { groupId: 4, outingCount: 9 }));
-  await click(toggle());
+  await mount({ groupId: 4, outingCount: 9 });
   await flush();
   const names = [...container.querySelectorAll(".lines .person-name")].map((n) => n.textContent);
   expect(names).toEqual(["Morgan", "Lane", "Kai"]);
 });
 
-test("closing and reopening doesn't fetch again", async () => {
-  respond([200, ROOMMATES]);
-  render(h(InsightsPanel, { groupId: 4, outingCount: 9 }));
-  await click(toggle());
-  await flush();
-  await click(toggle());
-  expect(text()).not.toContain("Total spent");
-  await click(toggle());
-  expect(text()).toContain("Total spent");
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-});
-
 test("a group with one outing says awards come later", async () => {
   respond([200, { ...ROOMMATES, outing_count: 1, awards: [],
     netting: { settle_ups: [], separate: 0, netted: 0, saved: 0 } }]);
-  render(h(InsightsPanel, { groupId: 4, outingCount: 1 }));
-  await click(toggle());
+  await mount({ groupId: 4, outingCount: 1 });
   await flush();
   expect(text()).toContain("Awards appear after 2 outings.");
   expect(text()).toContain("after your first settle-up");
   expect(container.querySelectorAll(".award-card")).toHaveLength(0);
 });
 
-test("a group with no outings shows no panel", () => {
-  render(h(InsightsPanel, { groupId: 4, outingCount: 0 }));
-  expect(container.innerHTML).toBe("");
+test("a group with no outings shows an empty state and fetches nothing", async () => {
+  await mount({ groupId: 4, outingCount: 0 });
+  expect(text()).toContain("Insights and awards appear once the group has outings.");
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test("an error shows a retry that fetches again", async () => {
   respond([500, { error: "Database is busy" }], [200, ROOMMATES]);
-  render(h(InsightsPanel, { groupId: 4, outingCount: 9 }));
-  await click(toggle());
+  await mount({ groupId: 4, outingCount: 9 });
   await flush();
   expect(container.querySelector("[role=alert]").textContent).toContain("Database is busy");
   await click(container.querySelector("[role=alert] button"));
