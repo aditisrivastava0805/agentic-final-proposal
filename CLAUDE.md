@@ -389,6 +389,8 @@ One at a time, each with its own plan and approval.
 
 Current milestone: **X1 (Group insights + awards): built on branch `stretch/insights`** (off the `demo-ready` tag); plus the membership check on writes (decision 104); awaiting the owner's click-through. W1-W4 are done (W4's merge of `web-app` into `main` still awaits the owner).
 
+Stretch work: follow docs/STRETCH.md (rules + current milestone).
+
 ## Known limitations (document, do not fix)
 
 - Process crashes only. Relies on SQLite commit durability; no handling of power loss,
