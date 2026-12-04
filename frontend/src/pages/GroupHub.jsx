@@ -9,6 +9,7 @@ import Avatar, { AvatarStack } from "../components/Avatar.jsx";
 import BalanceBadge, { BigBalance } from "../components/BalanceBadge.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import InsightsPanel from "../components/InsightsPanel.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
@@ -133,6 +134,8 @@ export default function GroupHub() {
       )}
 
       <PastSettleUps settleUps={b.settle_ups.filter((s) => s.state === "completed")} />
+
+      <InsightsPanel groupId={g.id} outingCount={g.outings.length} />
     </div>
   );
 }
@@ -187,11 +190,12 @@ function PastSettleUps({ settleUps }) {
             <li key={s.id}>
               <Link className="line line-link" to={`/settle-ups/${s.id}`}>
                 <span className="line-name">
-                  Requests sent
+                  {s.seeded ? "Sample settle-up" : "Requests sent"}
                   <span className="muted small">
                     {" · "}{new Date(s.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </span>
                 </span>
+                {s.seeded && <span className="badge badge-settled">sample</span>}
                 <span className="muted small">
                   {s.payment_count} {s.payment_count === 1 ? "request" : "requests"}
                 </span>

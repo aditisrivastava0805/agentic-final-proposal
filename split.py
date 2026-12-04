@@ -11,7 +11,8 @@ Pipeline:
   settle          the exact minimum number of payments that zero every balance
   split           all of the above: event -> [(payer, payee, amount_cents), ...]
 
-settle_greedy is kept only as a baseline for tests.
+netting_counts (separate vs netted payment counts) is for the app's hub and
+insights. settle_greedy is kept only as a baseline for tests.
 """
 
 import json
@@ -264,3 +265,16 @@ def split(event):
     """Event in, payment list out: [(payer, payee, amount_cents), ...]."""
     shares = compute_shares(event)
     return settle(balances(event, shares))
+
+
+def netting_counts(events):
+    """(separate, netted): how many payments settling each event on its own
+    would take in total, and how many settling them all as one event takes.
+
+    Counting only, with split() as is: the netted count is split() on one event
+    holding every receipt (receipt ids must be unique across the events).
+    """
+    separate = sum(len(split(event)) for event in events)
+    receipts = [r for event in events for r in event["receipts"]]
+    netted = len(split({"receipts": receipts})) if receipts else 0
+    return separate, netted

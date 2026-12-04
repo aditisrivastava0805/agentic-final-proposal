@@ -418,3 +418,54 @@ button, input { font: inherit; color: inherit; }
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
 }
+
+/* --- group insights and awards (X1) ------------------------------------------ */
+
+.insights-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  width: 100%; min-height: 44px; padding: 0;
+  background: none; border: 0; color: inherit; text-align: left; cursor: pointer;
+}
+.insights-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
+.insights-toggle[aria-expanded="true"] { margin-bottom: var(--space-4); }
+.insights-chevron { color: var(--color-text-muted); }
+.subheading { font: var(--text-body); font-weight: 700; }
+
+.stat-grid {
+  display: grid; gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.stat {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.stat-value { font: var(--text-heading); }
+
+.award-grid {
+  display: grid; gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.award-card {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-md);
+}
+/* Accent is a fill only (DESIGN.md): the emoji sits on it, text stays dark. */
+.award-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 44px; height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 1.375rem;
+}
+.award-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.award-title { font: var(--text-body); font-weight: 700; }
+.award-winners {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}

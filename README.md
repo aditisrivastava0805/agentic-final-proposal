@@ -47,6 +47,8 @@ requests show up on the service's read-only inbox page
 | `--service-port N` | Payment service port (default 8001; a free port is picked if it's taken, and printed) |
 | `--host 0.0.0.0` | Listen on your network, to open the app from a phone at `http://<your LAN IP>:8000` |
 
+`--demo` (and `--demo-slow`) also adds a **Roommates** group: seeded sample data (fake names, nine outings with three past settle-ups that were never sent), so the group hub's insights and awards have history to show.
+
 Crash injection is off unless you pass `--demo`; without it the app removes any
 `CRASH_AT` / `CRASH_ON_STEP` variables from the runner's environment.
 

@@ -89,7 +89,12 @@ export default function SettleUpStatus() {
         <h1 className={`display ${celebration === "static" ? "celebrate-pop" : ""}`}>
           {headline(view)}{celebration && " 🎉"}
         </h1>
-        {view.payment_count > 0 && (
+        {view.seeded ? (
+          <p className="muted">
+            Sample history for the demo: these requests were never sent to the payment
+            service, so they aren't in the inbox.
+          </p>
+        ) : view.payment_count > 0 && (
           <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
         )}
       </header>

@@ -13,12 +13,14 @@ export function paymentBadge(status) {
     case "sending": return { label: "Sending", tone: "sending" };
     case "delivered": return { label: "✓ Delivered", tone: "delivered" };
     case "unconfirmed": return { label: "Not confirmed", tone: "failed" };
+    case "sample": return { label: "Sample, never sent", tone: "settled" };
     default: return { label: status, tone: "pending" };
   }
 }
 
 /** The status page's headline for a settle-up's state. */
 export function headline(view) {
+  if (view.seeded) return "Sample settle-up";
   if (view.state === "completed") {
     return view.payment_count === 0
       ? "All square: nobody needed to pay anyone."

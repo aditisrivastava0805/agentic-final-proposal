@@ -27,12 +27,14 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+import insights
 import settleup
 import split
 import store
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "tests" / "fixtures"   # decision 64: samples are the hand-checked fixtures
+DEMO_HISTORY = FIXTURES / "groups" / "roommates_history.json"   # X1, --demo only
 DIST = ROOT / "frontend" / "dist"        # the built React app (decision 46)
 MAX_MEMBERS = split.MAX_PEOPLE           # a group settles up as one event (decision 50)
 
@@ -122,7 +124,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         row, running, _steps = refreshed(conn, row)
         return {"id": row["id"], "created_at": row["created_at"],
                 "completed_at": row["completed_at"], "payment_count": row["payment_count"],
-                "state": settle_up_state(row, running)}
+                "state": settle_up_state(row, running), "seeded": bool(row["seeded"])}
 
     def db():
         if "db" not in g:
@@ -185,6 +187,18 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             (s for s in history if s["state"] != "completed"), None)
         view["settle_ups"] = history
         return jsonify(view)
+
+    @app.get("/api/groups/<int:group_id>/insights")
+    def group_insights(group_id):
+        """X1: totals, tips, payments saved by netting, and awards. Read-only."""
+        conn = db()
+        result = insights.compute(group_history(conn, group_id))
+        ids = {p["name"]: p["id"] for p in store.list_people(conn)}
+        for person in result["people"]:
+            person["id"] = ids[person["name"]]
+        for award in result["awards"]:
+            award["winners"] = [{"id": ids[name], "name": name} for name in award["winners"]]
+        return jsonify(result)
 
     @app.get("/api/people/<int:person_id>/groups")
     def person_groups(person_id):
@@ -667,16 +681,80 @@ def open_group_receipts(conn, outing_ids, names):
     Both the hub's balances and a settle-up's event come from here, so the
     preview is exactly what Approve sends.
     """
-    receipts, separately = [], 0
-    for outing_id in outing_ids:
-        outing = store.load_outing(conn, outing_id)
-        receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
-        event = store.outing_event(outing, names, receipt_ids)
-        receipts.extend(event["receipts"])
-        # Counting payments, not money math: how many requests settling each
-        # outing on its own would take, to compare with the netted list.
-        separately += len(split.settle(split.balances(event, split.compute_shares(event))))
+    events = [saved_outing_event(conn, outing_id, names) for outing_id in outing_ids]
+    receipts = [r for event in events for r in event["receipts"]]
+    # Counting payments, not money math: how many requests settling each
+    # outing on its own would take, to compare with the netted list.
+    separately, _netted = split.netting_counts(events)
     return receipts, separately
+
+
+def saved_outing_event(conn, outing_id, names):
+    """A saved outing as a split.py event, with receipt ids "o<outing>/r<receipt>"
+    so several outings combine into one event without id collisions."""
+    outing = store.load_outing(conn, outing_id)
+    receipt_ids = [f"o{outing_id}/r{r['id']}" for r in outing["receipts"]]
+    return store.outing_event(outing, names, receipt_ids)
+
+
+def group_history(conn, group_id):
+    """insights.compute's input: every outing in the group as a split.py event
+    (open, settling and settled alike) and every settle-up's outings."""
+    require_group(conn, group_id)
+    names = {p["id"]: p["name"] for p in store.list_people(conn)}
+    outings = []
+    for outing_id in store.group_outing_ids(conn, group_id):
+        outing = store.load_outing(conn, outing_id)
+        outings.append({"id": outing_id, "title": outing["title"], "date": outing["date"],
+                        "event": saved_outing_event(conn, outing_id, names)})
+    settle_ups = [{"id": row["id"], "created_at": row["created_at"], "seeded": bool(row["seeded"]),
+                   "outing_ids": store.settle_up_outing_ids(conn, row["id"])}
+                  for row in reversed(store.group_settle_ups(conn, group_id))]
+    return {"members": [m["name"] for m in store.group_members(conn, group_id)],
+            "outings": outings, "settle_ups": settle_ups}
+
+
+def seed_demo_history(db_path, path=DEMO_HISTORY):
+    """--demo: add the Roommates sample history (X1) unless the group exists.
+
+    Everything comes from the fixture, so the seed and the tests can't drift.
+    Its settle-ups are inserted directly as completed and seeded: runner.py and
+    the payment service never see them, so service.log and the inbox show only
+    what happens live. Returns True if it seeded anything.
+    """
+    history = json.loads(Path(path).read_text())
+    conn = store.connect(db_path)
+    try:
+        with store.transaction(conn):
+            if conn.execute("SELECT 1 FROM groups WHERE name = ?",
+                            (history["group"],)).fetchone():
+                return False
+            for name in history["members"]:
+                if store.person_id(conn, name) is None:
+                    conn.execute("INSERT INTO people (name) VALUES (?)", (name,))
+            ids = {name: store.person_id(conn, name) for name in history["members"]}
+            group_id = store.insert_group(conn, history["group"], list(ids.values()))
+            outing_ids = []
+            for outing in history["outings"]:
+                shaped = {"title": outing["title"], "date": outing["date"],
+                          "receipts": [sample_receipt(r, ids) for r in outing["receipts"]]}
+                outing_ids.append(store.insert_outing(
+                    conn, group_id, shaped, None, None,
+                    created_at=f"{outing['date']}T20:00:00+00:00"))
+            names = {pid: name for name, pid in ids.items()}
+            for number, s in enumerate(history["settle_ups"], start=1):
+                chosen = [outing_ids[i] for i in s["outings"]]
+                receipts, _separately = open_group_receipts(conn, chosen, names)
+                event = {"receipts": receipts}
+                settle_up_id = store.insert_settle_up(
+                    conn, group_id, chosen, f"seed:{history['group']}:{number}", "{}",
+                    canonical(event),
+                    len(split.split(event)), None, created_at=s["created_at"], seeded=True)
+                conn.execute("UPDATE settle_ups SET completed_at = ? WHERE id = ?",
+                             (s["completed_at"], settle_up_id))
+        return True
+    finally:
+        conn.close()
 
 
 def settle_up_state(row, running):
@@ -703,7 +781,13 @@ def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
         return {"id": ids.get(name), "name": name}
 
     payments = []
-    if steps:
+    if row["seeded"]:
+        # X1: --demo sample history. Never sent: no runner, no service, no inbox.
+        planned = split.split(json.loads(row["event_json"]))
+        payments = [{"position": n, "payer": person(payer), "payee": person(payee),
+                     "amount_cents": amount, "status": "sample", "request_id": None}
+                    for n, (payer, payee, amount) in enumerate(planned, start=1)]
+    elif steps:
         for s in steps:
             status = {"PENDING": "pending", "COMPLETED": "delivered"}.get(
                 s["status"], "sending" if running else "unconfirmed")
@@ -737,7 +821,8 @@ def build_settle_up_view(conn, row, running, steps, demo, inbox_url, run_db):
         "payment_count": row["payment_count"],
         "payments": payments,
         "outings": outings,
-        "inbox_url": inbox_url,
+        "seeded": bool(row["seeded"]),
+        "inbox_url": None if row["seeded"] else inbox_url,
     }
     if demo:
         view["crash_on_step"] = row["crash_on_step"]
@@ -890,6 +975,8 @@ def main():
     if args.reset:
         reset_data(data_dir)
     store.init_db(args.db, reset=args.reset)
+    if args.demo and seed_demo_history(args.db):
+        print("DEMO: added the Roommates sample history (seeded, never sent)")
     service_url = start_service(data_dir, args.service_port,
                                 delay_ms=DEMO_SLOW_DELAY_MS if args.demo_slow else 0)
     app = create_app(args.db, service_url=service_url, demo=args.demo, data_dir=data_dir)
