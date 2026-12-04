@@ -622,3 +622,59 @@ recorded)" then one `REPLAY` line, and the service DB held 6 requests with 6 key
 settle-up counts as running until its waiter thread has *recorded* the exit code (by
 design, so the page never shows a gap). The W3 tests had been passing because that
 thread usually wins the race. `wait_all` now waits for the pool to empty.
+
+## 2026-12-03: W4d, celebration, avatar colors, state audit, DESIGN.md (`adadfd3`)
+
+**Built:**
+- When the status page sees a settle-up finish, the headline reads "Everyone's been
+  asked! 🎉" with a 1-second CSS confetti burst in token colors (no library). It
+  celebrates if the page saw the settle-up unfinished, or arrived straight from
+  Approve. It does not replay on refresh or when opening a finished settle-up. Under
+  "reduce motion" there's no confetti; the 🎉 stays.
+- Avatar colors come from an FNV-1a hash of the name (top bits pick one of the six
+  existing tokens; values unchanged). Alex, Blair, Emery and Harper, who were all pale
+  blue, now get four different colors; Pizza night's three are distinct.
+- DESIGN.md now says laptop-first with phones usable (decision 74, S8), and records
+  the W4 wording ("Everyone's been asked", not "All square") and the celebration rule.
+- 9 new vitest cases (120 total); pytest unchanged at 240.
+
+**Results:** headless Chrome on a reset `--demo` app (scratch data): confetti after
+clicking Approve, gone after a second, not replayed on refresh; with reduced motion
+emulated, no confetti and the 🎉 shown; the three audit fixes below render; no
+unexpected console errors.
+
+**My decisions:** 94 as proposed; 95 with the hash only, no token re-tuning.
+
+**Plan claims corrected:**
+- The plan said FNV-1a would spread the seven Sushi crew members over all six colors.
+  It doesn't: plain FNV-1a gives five colors with two shared pairs (Blair and Gray
+  peach, Casey and Emery lilac). Reaching six would need a tuned seed or per-group
+  assignment, beyond the approved change. The top-bits mapping was chosen over
+  `hash % 6` because it keeps pale blue out of the Sushi crew entirely (the original
+  complaint) and gives Pizza night three different colors.
+- Celebration timing: the first version only celebrated "sending" -> "completed".
+  Without `--demo-slow` a runner sends 6 requests in well under a second, so the
+  status page's first read after Approve, or the read after Resume, can already say
+  "completed" and the moment would be missed. It now also counts "interrupted" ->
+  "completed", and arriving from Approve (a router hint cleared after first use).
+
+**State audit.** Every page was checked for not-found ids, empty data, and every
+`/api` call answering 500 (faked in the browser). Every page showed a friendly
+message, and errors had Try again.
+Fixed (small):
+- `/groups/999/settle-up` showed the raw "No such group" with a pointless Try again;
+  now the same friendly not-found as the hub.
+- Approve for a group with no outings said "every outing is already in a settle-up";
+  now "Nothing to settle yet: this group has no outings."
+- A missing settle-up had no way out; now "See your groups".
+
+Not fixed, for later (more than a small fix):
+- **Status page loses its data on one failed poll.** `useApi` sets `data` to null on
+  any error. If one 1-second poll fails while sending (for example the app restarts),
+  the whole status page is replaced by an error card instead of keeping the last
+  known statuses with an inline error, which is what the page's code expects. Try
+  again recovers it. The fix belongs in `useApi` (keep data on error for the same
+  path), but that hook serves every page, so changing it means re-checking each one;
+  left for after the demo.
+- Loading states were checked in code only (every page renders a `Loading` while its
+  data is null); they flash too fast on localhost to capture.
