@@ -55,19 +55,6 @@ export function outingStatusBadge(status) {
   return null;
 }
 
-/** A group with nothing open, after its settle-ups finished (decision 87).
- *  requestsSent: payment requests those settle-ups sent. With none, nobody
- *  owed anyone, so "All square" is true; otherwise people have only been asked. */
-export function nothingOpenWords(requestsSent) {
-  if (requestsSent === 0) {
-    return { title: "All square", text: "Every outing evened out. Nobody needed to pay anyone." };
-  }
-  return {
-    title: "Everyone's been asked",
-    text: "Waiting on payments: paying happens outside the app.",
-  };
-}
-
 /** The badge beside a person on a locked outing (decision 88): "requested" only
  *  for people who were sent a request in the settle-up, since it nets every
  *  outing in it. Others (like the person who's owed) get no badge. */
@@ -92,9 +79,12 @@ export function justFinished(previousState, view) {
 
 /** The hub's and Home's words once nothing is open (decisions 87, 109): the
  *  requests that finished settle-ups sent, and how many were marked paid.
- *  Counts only, no money. */
+ *  With none sent, nobody owed anyone. Counts only, no money. (S-A retired
+ *  decision 87's old "Everyone's been asked" wording here.) */
 export function paymentsWords(requestsSent, paidCount) {
-  if (requestsSent === 0) return nothingOpenWords(0);
+  if (requestsSent === 0) {
+    return { title: "All square", text: "Every outing evened out. Nobody needed to pay anyone." };
+  }
   if (paidCount >= requestsSent) return { title: "All square", text: "Everyone's paid up." };
   return {
     title: `Waiting on payments · ${paidCount} of ${requestsSent} paid`,

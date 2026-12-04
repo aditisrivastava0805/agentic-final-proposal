@@ -377,7 +377,7 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 
 ```
 .venv/bin/python -m pytest -q          # 294 tests, about 30 seconds
-cd frontend && npm install && npm test # 165 tests (needs Node)
+cd frontend && npm install && npm test # 163 tests (needs Node)
 ```
 
 The money is checked against hand-worked fixtures, never against the code's own
