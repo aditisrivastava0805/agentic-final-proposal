@@ -72,3 +72,13 @@ export function lockedPersonBadge(personId, settleUp, settled) {
   if (!settleUp?.requested_person_ids.includes(personId)) return null;
   return settled ? { label: "requested", tone: "settled" } : { label: "sending", tone: "pending" };
 }
+
+/** Celebrate (decision 94) only when this page saw the settle-up unfinished
+ *  (sending, or stopped and then resumed) and now sees it completed with
+ *  requests sent; not when opening one that had already finished. A runner
+ *  can finish between two polls, so "interrupted" straight to "completed"
+ *  counts too. Arriving from Approve counts as having seen it sending. */
+export function justFinished(previousState, view) {
+  return (previousState === "sending" || previousState === "interrupted")
+    && view?.state === "completed" && view.payment_count > 0;
+}

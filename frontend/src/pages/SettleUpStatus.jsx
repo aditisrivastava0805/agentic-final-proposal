@@ -3,16 +3,17 @@
 // the runner on the same run database: the interrupted request is retried with
 // its stored token, so nobody is asked twice.
 
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, useApi } from "../api.js";
 import Avatar from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import Celebration from "../components/Celebration.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
-import { headline, paymentBadge, shouldPoll } from "../settleup.js";
+import { headline, justFinished, paymentBadge, shouldPoll } from "../settleup.js";
 import { paymentWords } from "../viewer.js";
 
 const POLL_MS = 1000;
@@ -34,6 +35,22 @@ export default function SettleUpStatus() {
     return () => clearTimeout(timer);
   }, [view, reload]);
 
+  // Celebrate only a finish this page saw happen (decision 94). Coming
+  // straight from Approve counts as having seen it sending; that hint is
+  // cleared at once, so a refresh of a finished settle-up doesn't replay it.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [celebrate, setCelebrate] = useState(false);
+  const previousState = useRef(location.state?.approved ? "sending" : undefined);
+  useEffect(() => {
+    if (location.state?.approved) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
+  useEffect(() => {
+    if (!view) return;
+    if (justFinished(previousState.current, view)) setCelebrate(true);
+    previousState.current = view.state;
+  }, [view]);
+
   const back = view
     ? <Link className="back-link" to={`/groups/${view.group.id}`}>← {view.group.name}</Link>
     : <Link className="back-link" to="/">← Your groups</Link>;
@@ -43,7 +60,11 @@ export default function SettleUpStatus() {
       <div className="stack">
         {back}
         {status.error === "No such settle-up" ? (
-          <Card><EmptyState emoji="🧭" text="We couldn't find that settle-up." /></Card>
+          <Card>
+            <EmptyState emoji="🧭" text="We couldn't find that settle-up.">
+              <Link className="btn btn-primary" to="/">See your groups</Link>
+            </EmptyState>
+          </Card>
         ) : (
           <ErrorMessage message={status.error} onRetry={reload} />
         )}
@@ -68,9 +89,10 @@ export default function SettleUpStatus() {
   return (
     <div className="stack">
       {back}
-      <header className="stack-tight">
+      <header className="stack-tight celebrate-host">
+        {celebrate && <Celebration />}
         <p className="muted small">{view.group.name} · settle-up</p>
-        <h1 className="display">{headline(view)}</h1>
+        <h1 className="display">{headline(view)}{celebrate && " 🎉"}</h1>
         {view.payment_count > 0 && (
           <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
         )}

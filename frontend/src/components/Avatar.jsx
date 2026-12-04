@@ -1,13 +1,9 @@
 // A circle with initials on one of six pastel colors. The color comes from
-// the name, so a person always gets the same one.
+// the name, so a person always gets the same one (decision 95, avatar.js).
 
-const COLORS = 6;
+import { avatarColor } from "../avatar.js";
 
-export function avatarColor(name) {
-  let sum = 0;
-  for (const ch of name) sum += ch.codePointAt(0);
-  return (sum % COLORS) + 1;
-}
+export { avatarColor };
 
 export function initials(name) {
   const words = name.trim().split(/\s+/);

@@ -328,7 +328,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 92 | `--demo-slow` | `python app.py --demo-slow` implies `--demo` and starts the service with `--delay-ms 2000` | APPROVED |
 | 93 | Runner killed by a signal | A negative exit code shows as stopped with Resume and "Sending was stopped from outside (signal N)" | APPROVED |
 | 94 | Celebration | When a settle-up the viewer is watching completes: "Everyone's been asked!" and a short CSS confetti burst in token colors; none under reduced motion | APPROVED |
-| 95 | Avatar colors | FNV-1a hash of the name over the six existing avatar tokens (token values unchanged) | APPROVED |
+| 95 | Avatar colors | FNV-1a hash of the name, its top bits choosing one of the six existing avatar tokens (token values unchanged). The Sushi crew's seven people get five colors, with no pale blue | APPROVED |
 
 ## Milestones
 
@@ -376,7 +376,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W4 (Polish and handoff): in progress**, built in parts A (handoff docs), B (demo wording, draft on refresh), C (unplanned crash, optional), D (polish, optional). W1, W2 and W3 are done.
+Current milestone: **W4 (Polish and handoff): parts A-D built**; awaiting the owner's click-through and decision on merging `web-app` into `main`. W1, W2 and W3 are done.
 
 ## Known limitations (document, do not fix)
 

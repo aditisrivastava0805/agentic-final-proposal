@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  headline, keyForBody, lockedPersonBadge, nothingOpenWords, outingStatusBadge, paymentBadge, shouldPoll,
+  headline, justFinished, keyForBody, lockedPersonBadge, nothingOpenWords, outingStatusBadge, paymentBadge, shouldPoll,
 } from "./settleup.js";
 
 describe("paymentBadge", () => {
@@ -77,5 +77,23 @@ describe("lockedPersonBadge (decision 88)", () => {
   test("people who weren't asked (the one who's owed) get no badge", () => {
     expect(lockedPersonBadge(1, settleUp, true)).toBeNull();
     expect(lockedPersonBadge(1, null, true)).toBeNull();
+  });
+});
+
+describe("justFinished (decision 94)", () => {
+  const done = { state: "completed", payment_count: 6 };
+  test("celebrates when this page saw sending finish", () => {
+    expect(justFinished("sending", done)).toBe(true);
+  });
+  test("not when opening a settle-up that had already finished", () => {
+    expect(justFinished(undefined, done)).toBe(false);
+    expect(justFinished("completed", done)).toBe(false);
+  });
+  test("a Resume that finishes between two polls still celebrates", () => {
+    expect(justFinished("interrupted", done)).toBe(true);
+  });
+  test("not after a stop, and not when nobody was asked", () => {
+    expect(justFinished("sending", { state: "interrupted", payment_count: 6 })).toBe(false);
+    expect(justFinished("sending", { state: "completed", payment_count: 0 })).toBe(false);
   });
 });

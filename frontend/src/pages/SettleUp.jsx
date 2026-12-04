@@ -31,6 +31,18 @@ export default function SettleUp() {
   const back = <Link className="back-link" to={`/groups/${encodeURIComponent(id)}`}>← Back to the group</Link>;
   const loadError = group.error || balances.error || config.error;
   const reloadAll = () => { group.reload(); balances.reload(); setSubmitError(null); };
+  if (loadError === "No such group") {
+    return (
+      <div className="stack">
+        <Link className="back-link" to="/">← Your groups</Link>
+        <Card>
+          <EmptyState emoji="🧭" text="We couldn't find that group.">
+            <Button onClick={() => navigate("/")}>See your groups</Button>
+          </EmptyState>
+        </Card>
+      </div>
+    );
+  }
   if (loadError) {
     return <div className="stack">{back}<ErrorMessage message={loadError} onRetry={reloadAll} /></div>;
   }
@@ -61,7 +73,10 @@ export default function SettleUp() {
       <div className="stack">
         {back}
         <Card>
-          <EmptyState emoji="🎉" text="Nothing to settle: every outing is already in a settle-up.">
+          <EmptyState emoji={g.outings.length === 0 ? "🍣" : "📨"}
+                      text={g.outings.length === 0
+                        ? "Nothing to settle yet: this group has no outings."
+                        : "Nothing to settle: every outing is already in a settle-up."}>
             <Link className="btn btn-primary" to={`/groups/${g.id}`}>Back to the group</Link>
           </EmptyState>
         </Card>
@@ -84,7 +99,8 @@ export default function SettleUp() {
       const settleUp = await api(`/groups/${g.id}/settle-ups`, {
         method: "POST", body: { client_key: next.key, ...body },
       });
-      navigate(`/settle-ups/${settleUp.id}`);
+      // The status page celebrates even if sending finishes before its first read.
+      navigate(`/settle-ups/${settleUp.id}`, { state: { approved: true } });
     } catch (error) {
       setSubmitError(error.message);
       sending.current = false;

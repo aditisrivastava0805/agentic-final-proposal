@@ -7,7 +7,7 @@ The look and feel for the bill splitter app. Every page follows this file, and e
 Warm and playful, like a social app: friendly people-first screens, rounded shapes, soft color, small moments of delight. Money still has to read clearly and calmly; playful never means hard to trust.
 
 - Light mode only.
-- Mobile-first: design for a phone held at a restaurant table, then let it widen on desktop (content max width 720px, centered).
+- Laptop-first for now: the demo runs on a laptop, so design and check at laptop/desktop width (content max width 720px, centered). Every page must stay usable on a phone: no broken layout, no horizontal scroll, nothing clipped. Phone-specific polish (designing for a phone held at a restaurant table first) is stretch goal S8, after the demo (CLAUDE.md decision 74).
 
 ## Color
 
@@ -50,18 +50,18 @@ Rules:
 
 - **Buttons:** pill-shaped, 44px tall minimum (easy to tap). Primary = teal fill, white text. Secondary = teal outline. Hover darkens; pressed scales to 98%; disabled is 40% opacity with no hover.
 - **Inputs:** white, 1px border, 10px radius, 44px tall; label above, helper or error text below in small type. Money inputs are right-aligned with a fixed "$".
-- **Person avatar:** a circle with initials on one of the six pastel avatar colors, chosen from the person's name so it's always the same color. Sizes 32px (lists) and 48px (headers).
+- **Person avatar:** a circle with initials on one of the six pastel avatar colors, chosen from the person's name (an FNV-1a hash, `avatar.js`) so it's always the same color. Sizes 32px (lists) and 48px (headers).
 - **Person chip (who had what):** avatar + name in a pill. Unselected: white with border. Selected: teal-soft fill, teal border, a check mark. Tapping toggles with a quick scale animation.
-- **Balance badge:** pill with sign and amount: green-soft background and green text for owed, red-orange for owe, gray for settled ("All square").
+- **Balance badge:** pill with sign and amount: green-soft background and green text for owed, red-orange for owe, gray for zero ("All square"). Once a settle-up has sent its requests, people have been asked, not paid: say "Everyone's been asked" / "requested", never "All square" (decision 87).
 - **Status badge:** Pending (pending colors), Sending (pending colors with a pulsing dot), Delivered (green with a check), Failed (error colors).
-- **Step header (add-outing flow):** "Step 2 of 5" plus a thin teal progress bar; Back and Next pinned to the bottom on mobile.
+- **Step header (add-outing flow):** "Step 2 of 5" plus a thin teal progress bar; Back and Next pinned to the bottom on narrow screens.
 - **Empty states:** a friendly line and one clear action, e.g. "No outings yet. Add your first one!" with a small emoji or illustration.
 - **Toasts:** bottom of screen, white card, auto-dismiss after 3 seconds.
 
 ## Motion and delight
 
 - Transitions 120 to 200ms with a soft ease; nothing bouncy on money.
-- Small rewards: a confetti burst or check animation when a group is "All square", and when all requests are delivered.
+- Small rewards: a short confetti burst in token colors when you watch a settle-up deliver its last request ("Everyone's been asked!"). Not replayed when opening a finished one.
 - Respect "reduce motion": no animation when the system asks for it.
 
 ## Voice
@@ -78,4 +78,4 @@ Short, warm and plain. Talk about people, not transactions.
 - Use only the variables in `tokens.css`. No new colors, fonts, shadows or radii without asking.
 - Reuse the components above; don't create a second style for the same thing.
 - Every page needs its empty, loading and error state.
-- Check each screen at phone width (375px) as well as desktop.
+- Check each screen at laptop width (1280px), and at 375px for no broken layout or horizontal scroll. Full phone polish waits for S8.
