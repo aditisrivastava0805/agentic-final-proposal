@@ -492,3 +492,39 @@ DUPLICATE; hub, Home and outing detail then said settled. No horizontal scroll a
   hub's Resume link is now secondary; the status page keeps the primary one.
 - Past settle-ups showed `completed_at`'s UTC date (Dec 3 while it was Dec 2 locally).
   Now formatted in local time.
+
+## 2026-12-03: W4a, README and browser demo script (`7c4e8a9`)
+
+**Built:** docs only. The README now leads with the web app: a one-command quick start,
+a table of `app.py` options (`--reset`, `--demo`, ports, `--host`), what lives in
+`data/`, the seeded people and groups, both test suites, and that Node is needed only to
+change the frontend. The phase 1 `demo.sh` section stays, under "Terminal demo".
+DEMO.md opens with a 5-minute browser demo for Sushi crew: import the sushi sample, add
+the tacos outing (Casey paid $36.00, split evenly among Alex, Casey, Drew), the hub's
+"6 payments instead of 8", settle up with a crash on payment 3 (Drew -> Alex $21.22),
+inbox 3, Resume, inbox 6 with no DUPLICATE, the `REPLAY` line in
+`tail -f data/service.log`, and `pytest tests/test_split.py -v` as proof of the math.
+It ends with a "what to do if" table. The `demo.sh` walkthrough follows unchanged.
+
+**Fresh-clone check:** cloned `web-app` into a scratch folder and followed only the
+README: venv, `pip install -r requirements-dev.txt`, pytest (234 pass), `npm install &&
+npm test` (97 pass). Started `app.py --reset --demo` (on `--port 8100 --service-port
+8101`, since my own copy was on 8000/8001) and ran the DEMO.md scenario over HTTP: sushi
+from the sample endpoint, tacos typed in, 6 payments with 8 if settled separately, two
+identical Approves gave 201 then 200, the crash left delivered x2 / unconfirmed /
+pending x3 with 3 in the inbox, Resume logged "retrying with stored token", one
+`REPLAY` line, and the inbox ended at 6 with no DUPLICATE. SIGTERM to the app stopped
+the service too. Not tested: the GitHub clone URL itself, since `web-app` isn't pushed
+from here.
+
+**My decisions:**
+- No preload of the demo outings (decision 86): the live add-outing flow is half of
+  phase 2, and `--reset` plus redo takes about a minute if I make a typo.
+- Approved decisions 87-94 for the rest of W4 as proposed, and 95 with the FNV-1a hash
+  only: the avatar token values stay as they are.
+
+**Bugs:** none in the app. The README said the test suite takes about a minute; it
+takes about 16 seconds, now "about 20 seconds". During the clone check, my first
+`pkill -f "clone/.venv/bin/python app.py"` matched nothing (macOS shows the framework
+Python path, not the venv's), which briefly looked like the app leaving its service
+running; stopping it by PID showed both exit cleanly.
