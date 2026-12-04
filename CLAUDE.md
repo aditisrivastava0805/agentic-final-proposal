@@ -304,7 +304,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 68 | Add-outing step count | The flow is 5 steps ("Step N of 5"); it ends at Save outing, and sending belongs to settle-up | APPROVED |
 | 69 | Per-outing payments in W1 | Not shown on review or outing detail; the W2 group hub shows the real settle-up preview | APPROVED |
 | 70 | Balance wording before "Viewing as" | Names ("Drew owes $9.22", "Alex is owed $40.00"); switches to "you" in W2 | APPROVED |
-| 71 | Draft on refresh | Lost in W1 (React state only); saving it in `sessionStorage` is planned for W4 | APPROVED |
+| 71 | Draft on refresh | Superseded by 89 | APPROVED |
 | 72 | Client key generation | `crypto.randomUUID()` when available; otherwise a v4 UUID built from `crypto.getRandomValues`, so Save works over plain http on a LAN IP (not a secure context). Tested with vitest | APPROVED |
 | 73 | After Save | Outing detail shows a "Next: settle up with the group" card, disabled and labeled "coming soon" until W2/W3 | APPROVED |
 | 74 | Target screen width | Laptop/desktop, where the demo runs. Phone width must stay usable; phone-specific polish is S8, after the demo | APPROVED |
@@ -319,6 +319,16 @@ Status is `PROVISIONAL` until the owner confirms.
 | 83 | Inbox links | The status page links to the service's own read-only `/inbox` page (new tab): the independent witness, grouped by payee (decision 40). No per-friend anchors (would change `service.py`) | APPROVED |
 | 84 | Settle-up with zero payments | Allowed: the runner prints "nothing to send" and exits 0; the outings become settled | APPROVED |
 | 85 | Completion repair | Completion normally comes from the runner's exit code (a waiter thread). Reading a settle-up also marks it completed if no runner is running and its run database holds exactly `payment_count` steps, all COMPLETED (zero-payment settle-ups: once no runner is running), so a missed exit code after an app restart is repaired | APPROVED |
+| 86 | Demo preload | None. The browser demo enters the sushi and tacos outings live; the fallback is `--reset` and redo | APPROVED |
+| 87 | After a settle-up | No "All square" once requests are sent: real payment happens outside the app. A group with no open outings and a completed settle-up says "Everyone's been asked" / "Waiting on payments" until S1. "All square" stays only for a zero balance among open outings and a zero-payment settle-up. Outing badges: "Sending requests", "Requests sent" | APPROVED |
+| 88 | Settled outing wording | A settling or settled outing shows each person's share ("Blair's share: $28.53 · requested") and what they paid, not an owes/owed balance, since requests were netted across outings (decision 50) | APPROVED |
+| 89 | Draft on refresh | The add-outing draft, its step and its Save `client_key` are kept in `sessionStorage` (guarded), cleared after Save; opening the flow for a different group starts fresh. Keeping the key means a refresh after a lost Save response can't create a second outing | APPROVED |
+| 90 | Service response delay | `service.py --delay-ms N` (default 0, off): sleeps after the commit and before the response, so a manual kill of the runner lands in window C. No change to dedup, schema, or responses | APPROVED |
+| 91 | Client gone during the delay | With the delay on, a reply to a killed runner prints one line ("client gone before the response (request was recorded)") instead of a traceback | APPROVED |
+| 92 | `--demo-slow` | `python app.py --demo-slow` implies `--demo` and starts the service with `--delay-ms 2000` | APPROVED |
+| 93 | Runner killed by a signal | A negative exit code shows as stopped with Resume and "Sending was stopped from outside (signal N)" | APPROVED |
+| 94 | Celebration | When a settle-up the viewer is watching completes: "Everyone's been asked!" and a short CSS confetti burst in token colors; none under reduced motion | APPROVED |
+| 95 | Avatar colors | FNV-1a hash of the name over the six existing avatar tokens (token values unchanged) | APPROVED |
 
 ## Milestones
 
@@ -366,7 +376,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **W4 (Polish and handoff): not started**. W1, W2 and W3 are done.
+Current milestone: **W4 (Polish and handoff): in progress**, built in parts A (handoff docs), B (demo wording, draft on refresh), C (unplanned crash, optional), D (polish, optional). W1, W2 and W3 are done.
 
 ## Known limitations (document, do not fix)
 

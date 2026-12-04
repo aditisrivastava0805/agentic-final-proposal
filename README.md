@@ -7,21 +7,95 @@ exactly once, even if the runner crashes mid-send. It does this with idempotency
 the runner saves a key before sending and reuses it on retry, and the service
 deduplicates by that key.
 
-## Requirements
+On top of that core sits a web app: friends create groups, add outings and receipts,
+see who owes what across outings, approve the split, and send the payment requests.
+The same guarantee holds one layer up: a double-click, a refresh or a retried request
+on Approve never creates a second settle-up or asks anyone twice.
 
-- Python 3.14.5 (standard library only: `http.server`, `urllib.request`, `sqlite3`, `argparse`)
-- pytest 9.2.0 (the only dependency, in `requirements-dev.txt`)
+## Quick start
 
-## Setup
+You need Python 3.14 (tested with 3.14.5). Node is **not** needed to run the app.
 
 ```
-git clone https://github.com/aditisrivastava0805/agentic-final-proposal.git && cd agentic-final-proposal
+git clone https://github.com/aditisrivastava0805/agentic-final-proposal.git
+cd agentic-final-proposal
+git checkout web-app                 # only until web-app is merged into main
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest
+.venv/bin/python app.py              # then open http://127.0.0.1:8000
 ```
 
-## Demo
+That one command runs everything: the Flask app on port 8000, and the mock payment
+service (`service.py`) as a subprocess on port 8001. Stop both with Ctrl-C. The
+startup lines print the app address, the inbox address, and where the service log is.
+
+Pick who you are ("Viewing as"), open a group, add an outing, and settle up. Settling
+up sends each payment request through `runner.py` to the mock service; each friend's
+requests show up on the service's read-only inbox page
+(`http://127.0.0.1:8001/inbox`).
+
+## Options
+
+| Command | What it does |
+|---|---|
+| `.venv/bin/python app.py` | Start the app (8000) and the payment service (8001) |
+| `.venv/bin/python app.py --reset` | First delete all app data, the inbox and every run, then reseed the demo people and groups |
+| `.venv/bin/python app.py --demo` | Also show "crash on payment K" on the settle-up screen and the runner's log on the status page |
+| `.venv/bin/python app.py --reset --demo` | A clean start for the browser demo ([DEMO.md](DEMO.md)) |
+| `--port N` | App port (default 8000) |
+| `--service-port N` | Payment service port (default 8001; a free port is picked if it's taken, and printed) |
+| `--host 0.0.0.0` | Listen on your network, to open the app from a phone at `http://<your LAN IP>:8000` |
+
+Crash injection is off unless you pass `--demo`; without it the app removes any
+`CRASH_AT` / `CRASH_ON_STEP` variables from the runner's environment.
+
+Everything the app stores lives in `data/` (git-ignored):
+
+| File | What it is |
+|---|---|
+| `data/app.db` | Groups, people, outings, receipts, settle-ups |
+| `data/service.db` | The mock payment service's requests and idempotency keys |
+| `data/service.log` | The service's output, including its `REPLAY key=...` lines |
+| `data/runs/` | One runner database, event file and log per settle-up |
+
+The demo people are Alex, Blair, Bob, Cam, Casey, Drew, Emery, Finley, Gray, Harper,
+Indy and Jordan, in three groups: Sushi crew, Weekend trip and Pizza night. "Viewing as"
+is a demo picker, not a login.
+
+## Tests
+
+```
+.venv/bin/python -m pytest                  # all Python tests: phase 1 core and the web app API
+.venv/bin/python -m pytest tests/test_split.py -v   # just the split engine, against the hand-checked fixtures
+```
+
+The crash tests start the runner and the service as real subprocesses and kill them
+for real; the full run takes about 20 seconds.
+
+The frontend has its own tests (vitest), which need Node 24 and npm:
+
+```
+cd frontend
+npm install
+npm test        # dollar parsing, formatting, request bodies, client keys, status labels
+```
+
+## Changing the frontend
+
+The built frontend in `frontend/dist` is committed, so Flask serves it without Node.
+Only to change it:
+
+```
+cd frontend
+npm install
+npm run dev     # http://localhost:5173, reloads on save; /api goes to Flask on 8000
+npm run build   # rewrite frontend/dist; commit it with the source change
+```
+
+## Terminal demo (phase 1)
+
+The core also has a scripted terminal demo, which includes the negative control
+(deduplication switched off):
 
 ```
 ./demo.sh                # pauses before each step; press Enter to continue
@@ -29,7 +103,7 @@ python3 -m venv .venv
 ./demo.sh --port 9000    # use another port (or DEMO_PORT=9000 ./demo.sh)
 ```
 
-The demo splits `tests/fixtures/sushi_dinner.json` (one bill, 7 people, paid by Alex)
+It splits `tests/fixtures/sushi_dinner.json` (one bill, 7 people, paid by Alex)
 into 6 payment requests, then runs two rounds:
 
 1. **Dedup on.** The runner crashes in **window C** on payment 3 (Drew -> Alex,
@@ -42,37 +116,8 @@ into 6 payment requests, then runs two rounds:
 
 Open the inbox at `http://127.0.0.1:8765/inbox` (the script prints the address each
 round; it picks a free port if 8765 is busy). It refreshes every 2 seconds and marks
-a request whose idempotency key was applied more than once `DUPLICATE`. See [DEMO.md](DEMO.md) for a step-by-step
-walkthrough.
-
-## Web app (phase 2, in progress)
-
-```
-.venv/bin/python app.py            # http://127.0.0.1:8000, data in data/
-.venv/bin/python app.py --reset    # delete the app data, the inbox and all runs; reseed
-.venv/bin/python app.py --demo     # also offer "crash on payment K" when settling up
-```
-
-One command runs everything: the app starts the mock payment service (`service.py`)
-as a subprocess on port 8001 (`--service-port` to change it; a free port if it's
-taken) and stops it on exit. The startup lines print the inbox address; the service's
-`REPLAY` lines go to `data/service.log`. Settle up sends each payment request through
-`runner.py`, one run database per settle-up in `data/runs/`.
-
-Flask serves the built frontend from `frontend/dist`, which is committed, so running
-the app needs no Node. To open it from a phone on the same network, add
-`--host 0.0.0.0` and visit `http://<your computer's LAN IP>:8000`. The inbox link
-points at `127.0.0.1`, so it opens only on the computer running the app.
-
-Working on the frontend needs Node 24 and npm:
-
-```
-cd frontend
-npm install
-npm run dev     # http://localhost:5173, reloads on save; /api goes to Flask on 8000
-npm test        # vitest: dollar parsing, formatting, request bodies, client keys, status labels
-npm run build   # rewrite frontend/dist; commit it with the source change
-```
+a request whose idempotency key was applied more than once `DUPLICATE`. See
+[DEMO.md](DEMO.md) for both demos step by step.
 
 ## Components
 
@@ -85,6 +130,11 @@ npm run build   # rewrite frontend/dist; commit it with the source change
 - `service.py`: mock payment service with its own SQLite file. `POST /payment-requests`
   deduplicates by `Idempotency-Key`; `GET /inbox` is a read-only HTML page listing
   each person's received requests; `--no-dedup` disables deduplication.
+- `app.py`: Flask JSON API and the server for the built frontend. Uses `split.py` for
+  every share, balance and payment, and starts `runner.py` for each settle-up.
+- `store.py`: the app database (`data/app.db`): schema, seed data, locking triggers.
+- `settleup.py`: starts and watches runner subprocesses; reads each run's status.
+- `frontend/`: React + Vite app; `frontend/dist` is the committed build.
 - `tests/`: pytest suite. The runner and service run as real subprocesses, so crashes
   are real process deaths.
 - `tests/fixtures/`: hand-checked events with expected shares and payments, including
