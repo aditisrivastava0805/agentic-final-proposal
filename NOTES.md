@@ -753,3 +753,34 @@ Alex expecting 409. It now gets 403 first, correctly, so that request is sent as
 
 **Tests.** pytest 270 → 284 (14 in `test_membership.py`); vitest 141 → 146
 (`membership.test.js`).
+
+## 2026-12-04: Hub tabs (`99610f6`)
+
+**Built.** The group hub was one long scroll. It now has a header and three tabs
+(decision 105).
+- **Header:** group name, avatars, the viewer's balance line ("You owe $19.00 · 1 open
+  outing"), the payment count ("6 payments settle everything (instead of 8)"), and
+  Settle up, or the not-a-member note.
+- **Outings tab (default):** Add an outing, open outings, the who-pays-whom preview and
+  everyone's balance, then settled outings.
+- **History tab:** past settle-ups, including the "sample" ones.
+- **Insights tab:** the insights panel, now expanded with no toggle.
+
+The tab lives in `?tab=`. Each click pushes a history entry, so back, forward and
+refresh keep it. The tabs follow the ARIA pattern (roving tabIndex, ←/→/Home/End). A
+tab mounts on its first visit and stays mounted while hidden, so Insights fetches once.
+No API or engine changes.
+
+**Owner decision.** The spec didn't place "Everyone's balance" and the settle-up
+preview. The owner chose to keep both in the Outings tab, between the open and settled
+lists, with a one-line payment count in the header.
+
+**Interrupted mid-build.** The work in progress was stashed ("hub tabs WIP") while the
+owner switched to `main` (which gained README commit `25d0371`) and back. It was
+restored with `git stash apply`; the stash itself was left in place for the owner to
+drop.
+
+**Tests.** vitest 146 → 154. In `insights.test.js` the toggle tests became
+fetch-on-mount tests (net −1). The new `hubTabs.test.js` covers the default tab, the
+URL, a deep link to `?tab=insights` fetching once, back and forward, an unknown tab,
+the keyboard, and the ARIA wiring. pytest unchanged at 284.
