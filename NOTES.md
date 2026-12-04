@@ -721,3 +721,35 @@ loading state can be seen); the components were fine.
 **Tests.** pytest 240 → 270 (17 in `test_insights.py`, 13 in
 `test_demo_history.py`); vitest 129 → 141 (`insights.test.js`). Existing tests
 unchanged.
+
+## 2026-12-03: Fix: only members can change a group (`e0f3466`)
+
+**Bug.** Viewing as Alex, opening `/groups/4` (Roommates) and pressing Add an outing
+saved an outing to a group Alex isn't in. **Cause:** the API had no idea who the viewer
+was. "Viewing as" lived only in the browser's localStorage and no request carried it,
+so no write could check membership. The hub showed the buttons to everyone, and the
+server accepted every write.
+
+**Fix (decision 104).** The frontend sends `X-Viewer-Id` on every request (one place,
+`api.js`). `require_member` in `app.py` guards save outing, invite, Approve and
+Resume: 403 for a non-member ("You're not in this group…") or a missing/unknown viewer
+("Pick who you are…"), checked after body validation and before anything is written.
+Creating a group must include the viewer. Reads, preview and receipt-total stay open.
+Non-members see the hub read-only with a note. Approve and Resume pages show the note
+instead of their button, and add-outing step 1 lists only the viewer's groups.
+**Owner decisions:** reject writes with no header (strict, so a forgotten header fails
+loudly), and gate mutations only, not preview.
+
+**Failing first.** `tests/test_membership.py` ran against the unfixed code: 11 failed,
+3 passed (the 3 were members succeeding and reads staying open). Non-member writes
+returned 201/200/202, and Resume of a finished seeded settle-up returned 409 instead of
+403. The vitest hub test was also run against the old `GroupHub.jsx` and failed.
+
+**Existing tests.** No assertion changed. The phase-2 test clients get a default viewer
+(Alex, in all three seed groups) via a `viewing_as` helper; `test_create_and_get_group`
+sends Indy for its Indy/Bob group. One X1 test resumed a seeded Roommates settle-up as
+Alex expecting 409. It now gets 403 first, correctly, so that request is sent as Kai
+(a member), keeping the 409 check. Phase-1 tests untouched.
+
+**Tests.** pytest 270 → 284 (14 in `test_membership.py`); vitest 141 → 146
+(`membership.test.js`).
