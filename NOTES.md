@@ -528,3 +528,52 @@ takes about 16 seconds, now "about 20 seconds". During the clone check, my first
 `pkill -f "clone/.venv/bin/python app.py"` matched nothing (macOS shows the framework
 Python path, not the venv's), which briefly looked like the app leaving its service
 running; stopping it by PID showed both exit cleanly.
+
+## 2026-12-03: W4b, wording after a settle-up, draft survives refresh (`5712f53`)
+
+**Built:**
+- After a settle-up the app no longer says "All square": requests were sent, but
+  paying happens outside the app. The hub and Home say "Everyone's been asked" and
+  "Waiting on payments"; "All square" remains only where it's literally true (a zero
+  balance among open outings, a settle-up that needed no payments). Outing badges read
+  "Sending requests" / "Requests sent"; past settle-ups read "Requests sent".
+- A settling or settled outing shows "Blair's share: $28.53" and what each person
+  paid, with a "requested" badge ("sending" while it sends), instead of owes/owed.
+- The add-outing draft, its step and its Save `client_key` are kept in
+  `sessionStorage` (new `draftStore.js`, every access guarded), so a refresh picks up
+  where you left off with a "Start over" link. Cleared on Save and on Cancel. A
+  refresh keeps the router's location key, which is how the flow tells a refresh
+  (always restore) from opening the flow again from a hub for another group (fresh).
+- Step 4's "Running totals" is now "Each person's share so far".
+- API: `requests_sent_count` per group on Home; `settle_up.requested_person_ids` on
+  outing detail. 1 new pytest (235 total), 14 new vitest cases (111 total).
+
+**Results:** a headless-Chrome walk-through on a reset `--demo` app (scratch data
+folder, ports 8200/8201): import the sushi sample, refresh on step 4 (draft, totals and
+the "picked up your draft" note come back), add an item row after the restore (no
+duplicate React key error), two Save clicks in one tick made one outing, the draft was
+gone after Save. Then tacos, a crash on payment 3 (outing shows "sending"), Resume,
+and at 1280px and 375px: hub and Home say "Everyone's been asked" and never "All
+square"; sushi shows "Blair's share: $28.53 · requested" and no badge for Alex; tacos
+shows Drew and Casey requested and Alex not. No horizontal scroll, no console errors.
+
+**My decisions:** approved 87-89 in the plan.
+
+**Agent change to the plan (needs my review):** the plan put "requested" beside
+everyone on a settled outing. The agent noticed that's false for tacos: Alex's share is
+$12.00 but Alex was never asked, because the settle-up netted it against what Alex is
+owed. "requested" now appears only beside people who were sent a request in that
+settle-up; the API takes them from `split.split` on the stored event. Recorded in
+decision 88 as provisional.
+
+**Agent catch at build time:** keeping only the draft in storage would have reopened a
+duplicate-outing path. If Save's response is lost and the user refreshes and saves
+again, a key made fresh on load would create a second outing. The key now lives with
+the draft and is made on the review screen before any click (not in the click
+handler), so a same-tick double-click and a refresh both resend it.
+
+**Bugs:** none in the app. In the walk-through script: label lookup by substring
+("Name" vs "Group name") and a regex that expected a space where `innerText` puts a
+newline between flex items. The screenshot showed the page was right; the checks were
+fixed. One shell cleanup command (`rm -rf` on a variable path) was blocked by a safety
+check and was not needed.
