@@ -577,3 +577,48 @@ handler), so a same-tick double-click and a refresh both resend it.
 newline between flex items. The screenshot showed the page was right; the checks were
 fixed. One shell cleanup command (`rm -rf` on a variable path) was blocked by a safety
 check and was not needed.
+
+## 2026-12-03: W4c, an unplanned crash for the demo (`c47325f`)
+
+**Built:**
+- `service.py --delay-ms N`, off by default. After a payment request is committed,
+  the service waits N ms before answering. A runner killed by hand during that wait
+  dies in window C: the request is saved, and the runner's step is still `IN_PROGRESS`.
+  Only 200 answers (new and replayed) wait; the inbox, 400s and 422s don't. The dedup
+  check, the schema and every response byte are unchanged, and with 0 the code path is
+  the old one. **Core change, approved as decision 90.**
+- `python app.py --demo-slow` = `--demo` plus a 2 s delay, and a startup line with
+  `pkill -9 -f runner.py`.
+- A runner killed by a signal (exit code -9) shows as stopped, with Resume and
+  "Sending was stopped from outside (signal 9)".
+- `tests/test_unplanned_crash.py`, 5 tests (240 total): the delay changes no
+  response; the inbox and refusals aren't delayed; no delay without the flag; the
+  runner killed mid-wait then resumed gives exactly 6 requests with 6 distinct keys
+  and one `REPLAY`; the same through the app, with the "stopped from outside" message.
+  No existing test file changed.
+
+**Results:** with the real command on a `--reset --demo-slow` app (scratch data):
+`pkill -9 -f runner.py` 5 s into a 6-payment settle-up left delivered x2 /
+unconfirmed / pending x3 and "stopped from outside (signal 9)". After Resume all 6
+were delivered. The service log read "client gone before the response (request was
+recorded)" then one `REPLAY` line, and the service DB held 6 requests with 6 keys.
+`demo.sh` still gives 6 (dedup on) and 7 (off). The new tests passed 5 runs in a row.
+
+**My decisions:** 90-93 as proposed.
+
+**Bug: the "client gone" line never printed (found before commit).**
+- *Symptom:* a manual probe with `curl -m 0.3` against a 1.5 s delay. The service
+  logged a normal `POST ... 200` for a client that had already gone, and no "client
+  gone" line.
+- *Cause:* the plan assumed a write to a closed connection raises `BrokenPipeError`.
+  It usually doesn't: the first write after the peer closes succeeds into the kernel
+  buffer, and the error (if any) comes later. So the `except` never ran.
+- *Fix:* after the wait, the service checks the socket first. The request was read in
+  full, so a readable socket with zero bytes means the client closed. Rerunning the
+  probe gave the one line and no 200. Decision 91's wording updated to match.
+
+**Other bug, in a test helper:** the new app test saw "sending" right after
+`RunnerPool.wait_all()`. That helper returned when the runner *process* exited, but a
+settle-up counts as running until its waiter thread has *recorded* the exit code (by
+design, so the page never shows a gap). The W3 tests had been passing because that
+thread usually wins the race. `wait_all` now waits for the pool to empty.
