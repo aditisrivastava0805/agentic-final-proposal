@@ -10,6 +10,7 @@ import Avatar from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import Celebration, { useCelebration } from "../components/Celebration.jsx";
+import MarkPaid from "../components/MarkPaid.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { useViewer } from "../components/Viewer.jsx";
@@ -99,7 +100,10 @@ export default function SettleUpStatus() {
             service, so they aren't in the inbox.
           </p>
         ) : view.payment_count > 0 && (
-          <p className="muted">{delivered} of {view.payment_count} requests delivered</p>
+          <p className="muted">
+            {delivered} of {view.payment_count} requests delivered
+            {delivered > 0 && ` · ${view.paid_count} of ${view.payment_count} paid`}
+          </p>
         )}
       </header>
 
@@ -120,7 +124,8 @@ export default function SettleUpStatus() {
         <Card>
           <ul className="lines">
             {view.payments.map((p) => {
-              const badge = paymentBadge(p.status);
+              // S-A: a delivered request someone marked paid shows as paid.
+              const badge = paymentBadge(p.paid ? "paid" : p.status);
               return (
                 <li key={p.position} className="line payment-line">
                   <Avatar name={p.payer.name} />
@@ -131,12 +136,20 @@ export default function SettleUpStatus() {
                         Request #{p.request_id} in the inbox ↗
                       </a>
                     )}
+                    {p.paid && (
+                      <span className="muted small">
+                        Marked paid by {p.paid.by.id === viewerId ? "you" : p.paid.by.name}
+                      </span>
+                    )}
                   </span>
                   <Money cents={p.amount_cents} />
                   <span className={`badge badge-${badge.tone}`}>
                     {badge.tone === "sending" && <span className="pulse-dot" aria-hidden="true" />}
                     {badge.label}
                   </span>
+                  {p.status === "delivered" && !view.seeded && (
+                    <MarkPaid settleUpId={view.id} payment={p} viewerId={viewerId} onChanged={reload} />
+                  )}
                 </li>
               );
             })}

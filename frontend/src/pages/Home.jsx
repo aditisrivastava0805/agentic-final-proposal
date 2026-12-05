@@ -1,5 +1,5 @@
 // Home: your groups, each with your net balance across its unsettled outings,
-// or "Everyone's been asked" once a settle-up has sent its requests (decision 87).
+// or "Waiting on payments · N of M paid" until each request is marked paid (S-A).
 
 import { Link, useNavigate } from "react-router-dom";
 import { useApi } from "../api.js";
@@ -9,7 +9,7 @@ import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
 import { WhoAreYou, useViewer } from "../components/Viewer.jsx";
-import { nothingOpenWords } from "../settleup.js";
+import { paymentsWords } from "../settleup.js";
 
 export default function Home() {
   const { people, viewer } = useViewer();
@@ -57,8 +57,8 @@ function YourGroups({ viewer }) {
             <p className="muted">Sending requests for the last settle-up…</p>
           ) : g.unsettled_outing_count === 0 ? (
             <div className="stack-tight">
-              <p className="heading">{nothingOpenWords(g.requests_sent_count).title}</p>
-              <p className="muted small">{nothingOpenWords(g.requests_sent_count).text}</p>
+              <p className="heading">{paymentsWords(g.requests_sent_count, g.paid_count).title}</p>
+              <p className="muted small">{paymentsWords(g.requests_sent_count, g.paid_count).text}</p>
             </div>
           ) : (
             <div className="row-between">

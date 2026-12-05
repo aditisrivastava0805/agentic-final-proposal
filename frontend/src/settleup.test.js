@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  headline, justFinished, keyForBody, lockedPersonBadge, nothingOpenWords, outingStatusBadge, paymentBadge, shouldPoll,
+  headline, justFinished, keyForBody, lockedPersonBadge, outingStatusBadge, paymentBadge, shouldPoll,
 } from "./settleup.js";
 
 describe("paymentBadge", () => {
@@ -54,18 +54,6 @@ test("outingStatusBadge", () => {
   expect(outingStatusBadge("open")).toBeNull();
   expect(outingStatusBadge("settling")).toEqual({ label: "Sending requests", tone: "pending" });
   expect(outingStatusBadge("settled")).toEqual({ label: "Requests sent", tone: "settled" });
-});
-
-describe("nothingOpenWords (decision 87)", () => {
-  test("after requests went out it never says All square", () => {
-    const words = nothingOpenWords(6);
-    expect(words.title).toBe("Everyone's been asked");
-    expect(words.text).toMatch(/Waiting on payments/);
-    expect(JSON.stringify(words)).not.toMatch(/All square/);
-  });
-  test("only zero-payment settle-ups are All square", () => {
-    expect(nothingOpenWords(0).title).toBe("All square");
-  });
 });
 
 describe("lockedPersonBadge (decision 88)", () => {

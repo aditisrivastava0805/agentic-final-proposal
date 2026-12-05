@@ -14,6 +14,7 @@ export function paymentBadge(status) {
     case "delivered": return { label: "✓ Delivered", tone: "delivered" };
     case "unconfirmed": return { label: "Not confirmed", tone: "failed" };
     case "sample": return { label: "Sample, never sent", tone: "settled" };
+    case "paid": return { label: "✓ Paid", tone: "delivered" };   // S-A
     default: return { label: status, tone: "pending" };
   }
 }
@@ -54,24 +55,13 @@ export function outingStatusBadge(status) {
   return null;
 }
 
-/** A group with nothing open, after its settle-ups finished (decision 87).
- *  requestsSent: payment requests those settle-ups sent. With none, nobody
- *  owed anyone, so "All square" is true; otherwise people have only been asked. */
-export function nothingOpenWords(requestsSent) {
-  if (requestsSent === 0) {
-    return { title: "All square", text: "Every outing evened out. Nobody needed to pay anyone." };
-  }
-  return {
-    title: "Everyone's been asked",
-    text: "Waiting on payments: paying happens outside the app.",
-  };
-}
-
 /** The badge beside a person on a locked outing (decision 88): "requested" only
  *  for people who were sent a request in the settle-up, since it nets every
  *  outing in it. Others (like the person who's owed) get no badge. */
 export function lockedPersonBadge(personId, settleUp, settled) {
   if (!settleUp?.requested_person_ids.includes(personId)) return null;
+  // S-A (decision 112): every request this person was sent is marked paid.
+  if (settleUp.paid_person_ids?.includes(personId)) return { label: "paid", tone: "delivered" };
   return settled ? { label: "requested", tone: "settled" } : { label: "sending", tone: "pending" };
 }
 
@@ -83,4 +73,50 @@ export function lockedPersonBadge(personId, settleUp, settled) {
 export function justFinished(previousState, view) {
   return (previousState === "sending" || previousState === "interrupted")
     && view?.state === "completed" && view.payment_count > 0;
+}
+
+// --- S-A: mark as paid (decisions 106-112) ---------------------------------------
+
+/** The hub's and Home's words once nothing is open (decisions 87, 109): the
+ *  requests that finished settle-ups sent, and how many were marked paid.
+ *  With none sent, nobody owed anyone. Counts only, no money. (S-A retired
+ *  decision 87's old "Everyone's been asked" wording here.) */
+export function paymentsWords(requestsSent, paidCount) {
+  if (requestsSent === 0) {
+    return { title: "All square", text: "Every outing evened out. Nobody needed to pay anyone." };
+  }
+  if (paidCount >= requestsSent) return { title: "All square", text: "Everyone's paid up." };
+  return {
+    title: `Waiting on payments · ${paidCount} of ${requestsSent} paid`,
+    text: "Paying happens outside the app. Whoever pays, or gets paid back, marks it paid here.",
+  };
+}
+
+/** Only the two people in a request can mark it paid or undo it (decision 108). */
+export function canMarkPaid(payment, viewerId) {
+  return viewerId !== null && viewerId !== undefined
+    && (payment.payer.id === viewerId || payment.payee.id === viewerId);
+}
+
+/** A group is all square once nothing is open, nothing is sending, and every
+ *  request its settle-ups sent is marked paid (decision 109). */
+export function groupAllSquare(balances) {
+  return balances.unsettled_outing_count === 0 && !balances.unfinished_settle_up
+    && balances.paid_count >= balances.requests_sent_count;
+}
+
+/** Celebrate (decision 94's confetti) only when this page saw the group
+ *  waiting on payments and now sees it all square: a mark made here, never
+ *  a refresh or a later visit. */
+export function justAllSquare(previous, balances) {
+  return Boolean(previous) && previous.requests_sent_count > 0
+    && !groupAllSquare(previous) && previous.paid_count < previous.requests_sent_count
+    && balances.requests_sent_count > 0 && groupAllSquare(balances);
+}
+
+/** The id to remember the all-square celebration by: the newest finished
+ *  settle-up, so the same moment is celebrated once per tab. */
+export function allSquareKey(balances) {
+  const done = balances.settle_ups.filter((s) => s.state === "completed" && !s.seeded);
+  return done.length ? `paid:${Math.max(...done.map((s) => s.id))}` : null;
 }

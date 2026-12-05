@@ -16,7 +16,7 @@ import { justFinished } from "../settleup.js";
 const TOKENS = ["--color-primary", "--color-accent", "--color-owed", "--color-owe", "--color-surface"];
 export const CELEBRATED_KEY = "billSplitter.celebratedSettleUps";
 
-function prefersReducedMotion() {
+export function prefersReducedMotion() {
   try {
     return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   } catch {

@@ -48,6 +48,11 @@ button, input { font: inherit; color: inherit; }
 }
 .page { padding-top: var(--space-6); padding-bottom: var(--space-12); }
 
+/* The `hidden` attribute always hides. The browser's own `[hidden]` rule loses
+   to any class that sets display (like .stack below), which showed every hub
+   tab panel at once. */
+[hidden] { display: none !important; }
+
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .stack-tight { display: flex; flex-direction: column; gap: var(--space-2); }
 .page-header {
