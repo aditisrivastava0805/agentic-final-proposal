@@ -12,11 +12,9 @@ Read this together with CLAUDE.md. CLAUDE.md's rules, invariants and decisions s
 6. **Finish:** decisions in CLAUDE.md, rebuild and commit `frontend/dist`, update DEMO.md (the walkthrough) wherever behavior changed, commit, then a `Notes:` commit. Report the new pytest and vitest counts.
 7. **Don't merge or push.** I merge after checking it in the browser and running the walkthrough.
 
-## Hard deadline
+## Done
 
-The graded repo freezes **Saturday Dec 5, 6:00 PM**. Anything not merged and green by about **2 PM Saturday** stays on its branch.
-
-## Done (merged in 3d455b3)
+Merged in 3d455b3:
 
 - Confetti polish
 - X1: insights and awards, seeded Roommates sample history
@@ -24,18 +22,10 @@ The graded repo freezes **Saturday Dec 5, 6:00 PM**. Anything not merged and gre
 - Tabbed group hub (Outings / History / Insights)
 - DEMO.md walkthrough
 
-## Next: S-A — Mark as paid (before the edit close)
+Merged in 7ef01fc (PR #4):
 
-Goal: the app only *sends requests*; let people record that a payment actually happened, so a group can reach a true "All square".
-
-- A delivered payment request can be marked paid by its payer or its recipient (via Viewing as), and unmarked to fix mistakes. Record who marked it and when.
-- Only delivered requests can be marked; pending or not-confirmed ones can't.
-- Marking is idempotent: a double click or repeated request gives the same result and no duplicate rows. Uses the membership check.
-- Hub: "Waiting on payments · 4 of 6 paid" while some are open, then "All square" with the existing confetti, once.
-- Seeded sample settle-ups stay "sample" and can't be marked.
-- App layer only: paid state lives in `app.db` (STRICT, migration-safe with `--reset`).
-- Fixture (I write it): `group_two_outings` settled; I pick which 4 of the 6 payments are paid and hand-work the expected hub text and who's still open.
-- Tests: API tests (mark, unmark, idempotent repeat, non-member 403, not-delivered refused, all paid → All square), vitest for the UI states.
+- S-A: Mark as paid (decisions 106-112), checked against the owner's `group_two_outings_paid` fixture
+- Fix: hub tabs showed every panel at once (`.stack`'s `display: flex` beat `[hidden]`)
 
 ## Only if S-A is merged by about noon Saturday: X3 — Receipt scanning
 
