@@ -353,6 +353,14 @@ Status is `PROVISIONAL` until the owner confirms.
 | 110 | Group-wide count | "4 of 6 paid" counts across all the group's live settle-ups | APPROVED |
 | 111 | Unpaid requests with open outings | The hub header also shows "Waiting on payments · N of M paid" under the balance line while open outings exist, so older unpaid requests aren't hidden. Mark paid buttons are on the status page rows and the hub's nothing-open card | APPROVED |
 | 112 | Paid outing wording; confetti | A settled outing's person badge is "paid" once all their requests in that settle-up are marked (`settle_up.paid_person_ids`); the heading is "Everyone's paid" when the settle-up is fully paid (`settle_up.all_paid`). The hub fires decision 94's confetti once when a mark it saw turns the group all square (remembered as `paid:<newest settle-up id>`) | APPROVED |
+| 113 | Scanner backends (X3) | Pluggable: `name` and `scan(image) -> reply`. `vision` (Apple Vision via `ocrmac` plus our rule-based parser; free, local, no key) is the default; any other only when named in `RECEIPT_SCANNER`, so an API key alone never sends a photo out. No silent fallback; an unknown name stops startup. The button is hidden only when no scanner can run. `GET /api/scan` says which (`/api/config` is pinned by a test) | APPROVED |
+| 114 | Scanners copy, Python computes | A reply is `{merchant, lines: [{kind, name, amount}]}` with amounts as printed text. `scan.check_reply` turns text into cents and does every sum; no scanner or model does arithmetic. Owner fixtures: `tests/fixtures/scans/checks/` | APPROVED |
+| 115 | Scan flags | `total_mismatch`, `subtotal_mismatch`, `missing_total`, `multiple_totals`, `bad_amount`, `negative_amount` warn; they never block or correct. An unreadable amount is left blank and turns the mismatch checks off. "Discount Total" lines are left out of the subtotal check | APPROVED |
+| 116 | Service charges and fees | "Large Party", "Service Charge" and "Gratuity" are tip, added to any Tip line; other fees become an item | APPROVED |
+| 117 | Several totals | The last one is used, and it is flagged | APPROVED |
+| 118 | Photos | In memory only: the raw request body, 10 MB limit, never written to disk or logged. A scan needs a viewer and writes nothing to `app.db` | APPROVED |
+| 119 | Scan accuracy | Hand-labeled receipts marked `dev` (may be tuned on) or `test` (only measured), reported as counts per field, including "silently wrong" (wrong money, no flag). Real receipts stay in the git-ignored `scan_private/` | APPROVED |
+| 120 | OCR pairing (tilted photos) | From the first subtotal-type label down, summary labels and amounts are paired in order if the counts match. Above it, quantity lines (`^\d+\s+[A-Za-z]`, only near or below the first price, so addresses don't count) and prices likewise. Otherwise rows are matched; an amount-only row belongs to the unpriced label just above. Lone numbers and unpriced lines never become items | APPROVED |
 
 ## Milestones
 
@@ -399,7 +407,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **S-A merged (7ef01fc, graded). Next: X3 receipt scanning on `stretch/receipt-scan`.**
+Current milestone: **X3 receipt scanning on `stretch/receipt-scan`: Apple Vision works in the app; next the accuracy report, then the Ollama and Claude backends.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 

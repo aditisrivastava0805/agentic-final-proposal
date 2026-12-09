@@ -1,0 +1,52 @@
+{
+  "description": "Pre-tip total, then a tip and a final total: the last total (2400) is used, and 1850 + 150 + 400 = 2400, so only multiple_totals is flagged.",
+  "reply": {
+    "merchant": "Burger Barn",
+    "lines": [
+      {
+        "kind": "item",
+        "name": "Burger",
+        "amount": "18.50"
+      },
+      {
+        "kind": "tax",
+        "name": "Tax",
+        "amount": "1.50"
+      },
+      {
+        "kind": "total",
+        "name": "Total",
+        "amount": "20.00"
+      },
+      {
+        "kind": "tip",
+        "name": "Tip",
+        "amount": "4.00"
+      },
+      {
+        "kind": "total",
+        "name": "Total",
+        "amount": "24.00"
+      }
+    ]
+  },
+  "expected": {
+    "draft": {
+      "label": "Burger Barn",
+      "items": [
+        {
+          "name": "Burger",
+          "price_cents": 1850
+        }
+      ],
+      "tax_cents": 150,
+      "tip_cents": 400,
+      "printed_total_cents": 2400
+    },
+    "flags": [
+      {
+        "code": "multiple_totals"
+      }
+    ]
+  }
+}

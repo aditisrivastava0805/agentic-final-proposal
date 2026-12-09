@@ -4,7 +4,7 @@
 // around while typing; it is parsed to integer cents only here. Nothing in
 // this file adds, splits or rounds money: totals and shares come from the API.
 
-import { centsToInput, parseDollars } from "./money.js";
+import { centsToInput, formatCents, parseDollars } from "./money.js";
 
 let lastRowId = 0;
 const rowId = () => ++lastRowId; // stable React keys for item rows; never sent
@@ -149,4 +149,48 @@ export function fromApiReceipt(api) {
     receipt.tip = centsToInput(api.tip_cents);
   }
   return receipt;
+}
+
+// --- a scanned receipt (X3) --------------------------------------------------
+
+const DEFAULT_LABEL = "Receipt"; // what the API says when it found no name
+
+/** Anything here that a scan would replace? */
+export function hasAmounts(receipt) {
+  return filledItems(receipt).length > 0
+    || [receipt.tax, receipt.tip, receipt.total, receipt.printed].some((v) => v.trim() !== "");
+}
+
+/** A scan's draft as changes to a receipt. The payer stays, nobody is on any
+ *  item yet, and an amount that couldn't be read (null) is left blank. */
+export function fromScan(scanned, receipt) {
+  const input = (cents) => (cents === null ? "" : centsToInput(cents));
+  return {
+    label: scanned.label === DEFAULT_LABEL ? receipt.label : scanned.label,
+    kind: "itemized",
+    items: scanned.items.map((item) => ({
+      rowId: rowId(), name: item.name, price: input(item.price_cents), sharedBy: [],
+    })),
+    tax: input(scanned.tax_cents),
+    tip: input(scanned.tip_cents),
+    printed: input(scanned.printed_total_cents),
+  };
+}
+
+/** The scan's flags as sentences. Warnings only: nothing is corrected. */
+export function scanWarnings({ draft, flags }) {
+  const words = {
+    total_mismatch: (f) => `What we read adds up to ${formatCents(f.computed_cents)}, but the receipt's total says ${formatCents(f.printed_cents)}. Check the prices.`,
+    subtotal_mismatch: (f) => `The items come to ${formatCents(f.computed_cents)}, but the receipt's subtotal says ${formatCents(f.printed_cents)}. An item may be missing or misread.`,
+    missing_total: () => "We couldn't find the total. Type it in so we can check the rest.",
+    multiple_totals: () => "The receipt shows more than one total. We used the last one.",
+    bad_amount: () => "We couldn't read every amount. Check the prices and fill in any blanks.",
+    negative_amount: () => "A tax, tip or total came out negative, so we left it blank.",
+  };
+  const warnings = flags.map((f) => words[f.code]?.(f) ?? "Something looks off. Check the prices.");
+  // A blank tax or tip counts as $0.00 on Next, so say which one is missing.
+  for (const [cents, name] of [[draft.tax_cents, "tax"], [draft.tip_cents, "tip"]]) {
+    if (cents === null) warnings.push(`The ${name} is blank. Fill it in, or it counts as $0.00.`);
+  }
+  return [...new Set(warnings)];
 }

@@ -1,0 +1,322 @@
+{
+  "description": "Real Yamas receipt: every summary amount sits beside the next label. Items 6000 + gratuity 1200 + tax 495 + tip 180 = 7875.",
+  "ocr_lines": [
+    {
+      "text": "YAMAS",
+      "confidence": 1.0,
+      "box": [
+        0.4332,
+        0.7812,
+        0.1643,
+        0.0351
+      ]
+    },
+    {
+      "text": "GREEK KITCHEN + BAR",
+      "confidence": 1.0,
+      "box": [
+        0.4417,
+        0.7692,
+        0.1495,
+        0.0148
+      ]
+    },
+    {
+      "text": "Yamas",
+      "confidence": 1.0,
+      "box": [
+        0.4705,
+        0.6284,
+        0.0656,
+        0.0219
+      ]
+    },
+    {
+      "text": "100 Main Street",
+      "confidence": 1.0,
+      "box": [
+        0.3786,
+        0.5993,
+        0.2473,
+        0.0219
+      ]
+    },
+    {
+      "text": "Austin, TX 78731",
+      "confidence": 1.0,
+      "box": [
+        0.3958,
+        0.5616,
+        0.2105,
+        0.0316
+      ]
+    }, 
+    {
+      "text": "Check #39",
+      "confidence": 1.0,
+      "box": [
+        0.2275,
+        0.477,
+        0.1161,
+        0.024
+      ]
+    },
+    {
+      "text": "Guest Count: 10",
+      "confidence": 1.0,
+      "box": [
+        0.2254,
+        0.4481,
+        0.1882,
+        0.0219
+      ]
+    },
+    {
+      "text": "Ordered:",
+      "confidence": 1.0,
+      "box": [
+        0.2207,
+        0.4162,
+        0.1034,
+        0.0236
+      ]
+    },
+    {
+      "text": "1 The Spartan Sangria",
+      "confidence": 1.0,
+      "box": [
+        0.2166,
+        0.3515,
+        0.267,
+        0.0273
+      ]
+    },
+    {
+      "text": "1 Greek Truffle Fries",
+      "confidence": 1.0,
+      "box": [
+        0.2114,
+        0.3216,
+        0.2729,
+        0.0306
+      ]
+    },
+    {
+      "text": "1 Yamas Scrambled Eggs",
+      "confidence": 1.0,
+      "box": [
+        0.2048,
+        0.288,
+        0.2908,
+        0.0352
+      ]
+    },
+    {
+      "text": "1 Greek omelette",
+      "confidence": 1.0,
+      "box": [
+        0.2005,
+        0.2614,
+        0.2119,
+        0.03
+      ]
+    },
+    {
+      "text": "No Bread",
+      "confidence": 1.0,
+      "box": [
+        0.2101,
+        0.235,
+        0.1072,
+        0.0237
+      ]
+    },
+    {
+      "text": "Subtotal",
+      "confidence": 1.0,
+      "box": [
+        0.1854,
+        0.1722,
+        0.1108,
+        0.0255
+      ]
+    },
+    {
+      "text": "Gratuity (20.00%)",
+      "confidence": 1.0,
+      "box": [
+        0.1802,
+        0.1298,
+        0.2327,
+        0.0386
+      ]
+    },
+    {
+      "text": "Tax",
+      "confidence": 1.0,
+      "box": [
+        0.1794,
+        0.1093,
+        0.0438,
+        0.0255
+      ]
+    },
+    {
+      "text": "Tip",
+      "confidence": 1.0,
+      "box": [
+        0.1729,
+        0.0747,
+        0.0438,
+        0.0273
+      ]
+    },
+    {
+      "text": "Total",
+      "confidence": 1.0,
+      "box": [
+        0.1685,
+        0.0437,
+        0.07,
+        0.0255
+      ]
+    },
+    {
+      "text": "Table 26",
+      "confidence": 1.0,
+      "box": [
+        0.6584,
+        0.4746,
+        0.1143,
+        0.0253
+      ]
+    },
+    {
+      "text": "8/8/26 2:32 PM",
+      "confidence": 1.0,
+      "box": [
+        0.5777,
+        0.4117,
+        0.1947,
+        0.0237
+      ]
+    },
+    {
+      "text": "$14.00",
+      "confidence": 1.0,
+      "box": [
+        0.6805,
+        0.3442,
+        0.0876,
+        0.0257
+      ]
+    },
+    {
+      "text": "$9.00",
+      "confidence": 1.0,
+      "box": [
+        0.6915,
+        0.3115,
+        0.0744,
+        0.0273
+      ]
+    },
+    {
+      "text": "$19.00",
+      "confidence": 1.0,
+      "box": [
+        0.6782,
+        0.2784,
+        0.0878,
+        0.028
+      ]
+    },
+    {
+      "text": "$18.00",
+      "confidence": 1.0,
+      "box": [
+        0.6761,
+        0.2459,
+        0.0875,
+        0.0273
+      ]
+    },
+    {
+      "text": "$60.00",
+      "confidence": 1.0,
+      "box": [
+        0.6716,
+        0.1472,
+        0.0922,
+        0.0299
+      ]
+    },
+    {
+      "text": "$12.00",
+      "confidence": 1.0,
+      "box": [
+        0.6696,
+        0.1148,
+        0.0897,
+        0.0291
+      ]
+    },
+    {
+      "text": "$4.95",
+      "confidence": 1.0,
+      "box": [
+        0.6824,
+        0.0778,
+        0.075,
+        0.0302
+      ]
+    },
+    {
+      "text": "$1.80",
+      "confidence": 1.0,
+      "box": [
+        0.6804,
+        0.0452,
+        0.0769,
+        0.028
+      ]
+    },
+    {
+      "text": "$78.75",
+      "confidence": 1.0,
+      "box": [
+        0.6628,
+        0.0104,
+        0.0924,
+        0.0302
+      ]
+    }
+  ],
+  "expected": {
+    "draft": {
+      "label": "Yamas",
+      "items": [
+        {
+          "name": "1 The Spartan Sangria",
+          "price_cents": 1400
+        },
+        {
+          "name": "1 Greek Truffle Fries",
+          "price_cents": 900
+        },
+        {
+          "name": "1 Yamas Scrambled Eggs",
+          "price_cents": 1900
+        },
+        {
+          "name": "1 Greek omelette",
+          "price_cents": 1800
+        }
+      ],
+      "tax_cents": 495,
+      "tip_cents": 1380,
+      "printed_total_cents": 7875
+    },
+    "flags": []
+  }
+}

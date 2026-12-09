@@ -1,0 +1,183 @@
+"""Rules that turn OCR text boxes into a scanner reply (X3).
+
+Pure: the lines from scanners.vision_lines in, a reply for scan.check_reply out.
+
+OCR gives loose pieces of text with positions, so the work is deciding which
+amount belongs to which label. Same row is the obvious answer, but in a tilted
+photo every amount sits lower than its label, sometimes beside the NEXT one. So
+where the number of labels equals the number of amounts, they are paired in
+order from the top, and tilt doesn't matter. Otherwise it falls back to rows.
+Either way scan.check_reply adds everything up, so a wrong amount is flagged.
+"""
+
+import re
+from dataclasses import dataclass
+from statistics import median
+
+# The last two digits and the dot make it money. Letters OCR confuses with
+# digits are allowed, so "17.O0" reaches check_reply and is flagged unreadable.
+_MONEY = r"\(?-?\s*\$?\s*-?(?=[^\s]*[0-9])[0-9OoIlSB,]+\.[0-9OoIlSB]{2}\s*-?\)?"
+AMOUNT = re.compile(_MONEY)
+LABEL_THEN_AMOUNT = re.compile(rf"(?P<label>.*\S)\s+(?P<amount>{_MONEY})")
+
+QUANTITY_LINE = re.compile(r"^\d+\s+[A-Za-z]")
+
+# First match wins, so subtotal types come before discount and total.
+IGNORE = re.compile(r"suggest|^\(?\d+(\.\d+)?%\s*[:(=]|\b(visa|master\s?card|amex|discover|debit"
+                    r"|credit|card|cash|change|tender(ed)?|payment|paid|points|saved)\b", re.I)
+KEYWORDS = [
+    ("subtotal", re.compile(r"\bsub[\s-]?total\b|\bdiscount total\b|\btotal discount", re.I)),
+    ("discount", re.compile(r"\bdiscount|\bcoupon|\bpromo|\boff\b", re.I)),
+    ("tip", re.compile(r"\btips?\b|\bgratuity\b|\bservice charge\b|\blarge party\b", re.I)),
+    ("tax", re.compile(r"\btax(es)?\b", re.I)),
+    ("total", re.compile(r"\btotal\b|\b(amount|balance) due\b", re.I)),
+    ("fee", re.compile(r"\bfee\b|\bdelivery\b|\bsurcharge\b", re.I)),
+]
+SUMMARY_KINDS = {"subtotal", "tip", "tax", "total", "discount"}
+HEADER = re.compile(r"^(ordered|server|check|table|guest|order|date)\b", re.I)
+
+
+@dataclass
+class Box:
+    text: str
+    x: float        # left edge
+    y: float        # middle, measured from the bottom: bigger is higher up
+    height: float
+    sure: bool = True  # OCR was confident
+
+    @property
+    def is_amount(self):
+        return AMOUNT.fullmatch(self.text) is not None
+
+    @property
+    def has_letters(self):
+        return re.search(r"[A-Za-z]{2}", self.text) is not None
+
+
+def classify(label):
+    """A label's kind, "ignore", or None for anything else."""
+    if IGNORE.search(label):
+        return "ignore"
+    for kind, pattern in KEYWORDS:
+        if pattern.search(label):
+            return kind
+    return None
+
+
+def to_boxes(lines):
+    """OCR lines as boxes from the top down. "Tax 4.95" read as one piece
+    becomes a label box and an amount box."""
+    boxes = []
+    for line in lines:
+        x, bottom, width, height = line["box"]
+        text, y = line["text"].strip(), bottom + height / 2
+        both = LABEL_THEN_AMOUNT.fullmatch(text)
+        if both and not AMOUNT.fullmatch(text):
+            if classify(both["label"]) == "ignore":
+                continue  # "Suggested tip 5.40": neither half is part of the bill
+            boxes.append(Box(both["label"], x, y, height))
+            boxes.append(Box(both["amount"], x + width, y, height))
+        elif text:
+            boxes.append(Box(text, x, y, height, line["confidence"] > 0.5))
+    return sorted(boxes, key=lambda b: (-b.y, b.x))
+
+
+def parse(lines):
+    """OCR lines -> a reply in scan.REPLY_SCHEMA's shape."""
+    boxes = to_boxes(lines)
+    if not boxes:
+        return {"merchant": "", "lines": []}
+    line_height = median(b.height for b in boxes)
+    start = next((b for b in boxes if not b.is_amount and classify(b.text) == "subtotal"
+                  and not QUANTITY_LINE.match(b.text)), None)
+    if start is None:
+        above, summary = boxes, []
+    else:
+        # An amount tilted slightly above its label still belongs to it.
+        def in_summary(b):
+            return b.y <= start.y + (line_height / 2 if b.is_amount else 0)
+        above = [b for b in boxes if not in_summary(b)]
+        summary = [b for b in boxes if in_summary(b)]
+    return {"merchant": find_merchant(above),
+            "lines": item_lines(above, line_height) + summary_lines(summary, line_height)}
+
+
+def reply_line(kind, name, amount):
+    if kind == "item" and amount.lstrip("(").startswith("-"):
+        kind = "discount"
+    return {"kind": kind, "name": name, "amount": amount}
+
+
+def item_lines(boxes, line_height):
+    """Everything above the summary block."""
+    prices = [b for b in boxes if b.is_amount]
+    if not prices:
+        return []
+    # A street address ("5308 Balcones Drive") looks like a quantity line, so
+    # only lines near or below the first price count. The margin is for tilt,
+    # which puts a label higher than its own price.
+    top = prices[0].y + 2.5 * line_height
+    quantities = [b for b in boxes if QUANTITY_LINE.match(b.text) and b.y <= top]
+    if len(quantities) == len(prices):
+        return [reply_line("item", q.text, p.text) for q, p in zip(quantities, prices)]
+    return row_lines(boxes, line_height)
+
+
+def summary_lines(boxes, line_height):
+    """From the first subtotal down."""
+    labels = [b for b in boxes if not b.is_amount and classify(b.text) in SUMMARY_KINDS]
+    amounts = [b for b in boxes if b.is_amount]
+    if len(labels) == len(amounts):
+        return [reply_line(classify(lab.text), lab.text, a.text)
+                for lab, a in zip(labels, amounts)]
+    return row_lines(boxes, line_height)
+
+
+def row_lines(boxes, line_height):
+    """Match by row: each row's label and its rightmost amount."""
+    rows = []
+    for box in boxes:
+        if rows and abs(rows[-1][0].y - box.y) <= 0.7 * line_height:
+            rows[-1].append(box)
+        else:
+            rows.append([box])
+
+    result, unpriced, seen_total = [], None, False
+    for row in rows:
+        row.sort(key=lambda b: b.x)
+        label = " ".join(b.text for b in row if not b.is_amount)
+        amounts = [b.text for b in row if b.is_amount]
+        named = any(b.has_letters for b in row if not b.is_amount)
+        if not amounts:
+            unpriced = label if named else None  # a lone "7" is never an item
+            continue
+        if not named:
+            label = unpriced  # only an amount: it belongs to the label just above
+        unpriced = None
+        if label is None:
+            continue
+        # "1 Tip Top Burger" is food whatever words it contains.
+        kind = "item" if QUANTITY_LINE.match(label) else classify(label)
+        if kind == "ignore" or (kind is None and seen_total):
+            continue
+        seen_total = seen_total or kind == "total"
+        result.append(reply_line(kind or "item", label, amounts[-1]))
+    return result
+
+
+def find_merchant(boxes):
+    """The line just above the street address, else the top line; "" if the
+    photo starts below the name."""
+    first_price = next((b.y for b in boxes if b.is_amount), None)
+    previous = top = None
+    for box in boxes:
+        if (first_price is not None and box.y <= first_price) or HEADER.match(box.text):
+            break
+        if QUANTITY_LINE.match(box.text):
+            if previous:
+                return previous
+            break
+        if box.has_letters and box.sure:  # background clutter reads as odd words
+            previous = box.text.strip(" •*·-")
+            top = top or previous
+    return top or ""

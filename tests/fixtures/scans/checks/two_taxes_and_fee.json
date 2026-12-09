@@ -1,0 +1,61 @@
+{
+  "description": "Two taxes add up (50 + 39 = 89); the fee becomes an item. 450 + 625 + 200 + 89 = 1364, matching the total.",
+  "reply": {
+    "merchant": "Taco Truck",
+    "lines": [
+      {
+        "kind": "item",
+        "name": "1 Tacos",
+        "amount": "4.50"
+      },
+      {
+        "kind": "item",
+        "name": "1 Burrito",
+        "amount": "6.25"
+      },
+      {
+        "kind": "fee",
+        "name": "Delivery fee",
+        "amount": "2.00"
+      },
+      {
+        "kind": "tax",
+        "name": "State tax",
+        "amount": "0.50"
+      },
+      {
+        "kind": "tax",
+        "name": "City tax",
+        "amount": "0.39"
+      },
+      {
+        "kind": "total",
+        "name": "Total",
+        "amount": "13.64"
+      }
+    ]
+  },
+  "expected": {
+    "draft": {
+      "label": "Taco Truck",
+      "items": [
+        {
+          "name": "1 Tacos",
+          "price_cents": 450
+        },
+        {
+          "name": "1 Burrito",
+          "price_cents": 625
+        },
+        {
+          "name": "Delivery fee",
+          "price_cents": 200
+        }
+      ],
+      "tax_cents": 89,
+      "tip_cents": 0,
+      "printed_total_cents": 1364
+    },
+    "flags": []
+  }
+}

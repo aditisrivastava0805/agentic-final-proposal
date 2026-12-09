@@ -1,0 +1,120 @@
+{
+  "description": "The real sushi receipt as a clean reply: 11700 items - 1700 BOGO + 826 tax + 2340 large-party tip = 13166, matching the printed total. Pre-discount subtotal 11700 matches the items.",
+  "reply": {
+    "merchant": "",
+    "lines": [
+      {
+        "kind": "item",
+        "name": "1 Tofu Tempura Roll",
+        "amount": "7.00"
+      },
+      {
+        "kind": "item",
+        "name": "1 Spicy Tuna Roll",
+        "amount": "8.00"
+      },
+      {
+        "kind": "item",
+        "name": "1 Crab Puffs",
+        "amount": "7.00"
+      },
+      {
+        "kind": "item",
+        "name": "2 Tofu Tempura Roll",
+        "amount": "14.00"
+      },
+      {
+        "kind": "item",
+        "name": "2 Fruit Sake Set",
+        "amount": "40.00"
+      },
+      {
+        "kind": "item",
+        "name": "1 Tofu Tempura Roll",
+        "amount": "7.00"
+      },
+      {
+        "kind": "item",
+        "name": "Hottie Girl Roll (8pcs)",
+        "amount": "17.00"
+      },
+      {
+        "kind": "item",
+        "name": "Hook 'Em Horn Roll (8pcs)",
+        "amount": "17.00"
+      },
+      {
+        "kind": "discount",
+        "name": "100% off",
+        "amount": "-17.00"
+      },
+      {
+        "kind": "subtotal",
+        "name": "Pre-discount Subtotal",
+        "amount": "117.00"
+      },
+      {
+        "kind": "tip",
+        "name": "Large Party (20.00%)",
+        "amount": "23.40"
+      },
+      {
+        "kind": "tax",
+        "name": "Tax",
+        "amount": "8.26"
+      },
+      {
+        "kind": "total",
+        "name": "Total",
+        "amount": "131.66"
+      }
+    ]
+  },
+  "expected": {
+    "draft": {
+      "label": "Receipt",
+      "items": [
+        {
+          "name": "1 Tofu Tempura Roll",
+          "price_cents": 700
+        },
+        {
+          "name": "1 Spicy Tuna Roll",
+          "price_cents": 800
+        },
+        {
+          "name": "1 Crab Puffs",
+          "price_cents": 700
+        },
+        {
+          "name": "2 Tofu Tempura Roll",
+          "price_cents": 1400
+        },
+        {
+          "name": "2 Fruit Sake Set",
+          "price_cents": 4000
+        },
+        {
+          "name": "1 Tofu Tempura Roll",
+          "price_cents": 700
+        },
+        {
+          "name": "Hottie Girl Roll (8pcs)",
+          "price_cents": 1700
+        },
+        {
+          "name": "Hook 'Em Horn Roll (8pcs)",
+          "price_cents": 1700
+        },
+        {
+          "name": "100% off",
+          "price_cents": -1700
+        }
+      ],
+      "tax_cents": 826,
+      "tip_cents": 2340,
+      "printed_total_cents": 13166
+    },
+    "flags": []
+  }
+}

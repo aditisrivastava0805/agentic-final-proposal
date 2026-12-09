@@ -26,8 +26,11 @@ from datetime import date as Date
 from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
+from werkzeug.exceptions import RequestEntityTooLarge
 
 import insights
+import scan
+import scanners
 import settleup
 import split
 import store
@@ -47,6 +50,7 @@ ITEM_KEYS = {"name", "price_cents", "shared_by"}
 TOTAL_ITEMIZED_KEYS = {"kind", "items", "tax_cents", "tip_cents"}
 TOTAL_EVEN_KEYS = {"kind", "total_cents"}
 TOTAL_ITEM_KEYS = {"name", "price_cents"}
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
 
 class ApiError(Exception):
@@ -56,11 +60,12 @@ class ApiError(Exception):
         self.status = status
 
 
-def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir=None):
+def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir=None,
+               scanner=None):
     """service_url: the mock payment service settle-ups send to (None: Settle up
     answers 503). demo: allow the crash control (decision 55). data_dir: where
     each settle-up's run database, event file and log go (default: next to
-    app.db)."""
+    app.db). scanner: a backend from scanners.py (None: no receipt scanning)."""
     dist_dir = Path(dist_dir)
     data_dir = Path(data_dir) if data_dir else Path(db_path).parent
     app = Flask(__name__, static_folder=None)
@@ -378,6 +383,43 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         return jsonify({"computed_total_cents": computed,
                         "printed_total_cents": printed,
                         "matches_printed": None if printed is None else printed == computed})
+
+    # --- scanning a receipt (X3) ---------------------------------------------
+
+    @app.get("/api/scan")
+    def scan_available():
+        return jsonify({"scanner": scanner.name if scanner else None})
+
+    @app.post("/api/scan")
+    def scan_receipt():
+        """A photo in, a draft receipt and warnings out. Saves nothing.
+
+        The photo is the whole request body, not a form upload: the form parser
+        writes big uploads to a temporary file, and a photo must stay in memory.
+        """
+        require_viewer(db())
+        if scanner is None:
+            raise ApiError("Scanning isn't available on this computer.", 503)
+        request.max_content_length = MAX_PHOTO_BYTES
+        try:
+            photo = request.get_data()
+        except RequestEntityTooLarge:
+            raise ApiError("That photo is too big. The limit is 10 MB.", 413)
+        try:
+            image = scanners.load_image(photo)
+        except scanners.ScanError:
+            raise ApiError("That file isn't a photo we can read. Use a JPEG, PNG, WebP or HEIC.",
+                           415)
+        try:
+            reply = scanner.scan(image)
+        except Exception as error:   # any backend failure is one message to the user
+            print(f"scan failed: {type(error).__name__}", flush=True)  # never the contents
+            raise ApiError("The scanner had a problem. Try again, or type it in.", 502)
+        try:
+            return jsonify(scan.check_reply(reply))
+        except scan.Rejected:
+            raise ApiError("We couldn't read that receipt. Try a straighter, brighter photo,"
+                           " or type it in.", 422)
 
     # --- settle-ups (W3) -----------------------------------------------------
 
@@ -1089,6 +1131,10 @@ def main():
                              " request, so killing the runner by hand lands in window C (decision 92)")
     args = parser.parse_args()
     args.demo = args.demo or args.demo_slow
+    try:
+        scanner = scanners.choose_scanner(os.environ)
+    except ValueError as error:
+        parser.error(str(error))
     data_dir = Path(args.db).resolve().parent
     if args.reset:
         reset_data(data_dir)
@@ -1097,7 +1143,8 @@ def main():
         print("DEMO: added the Roommates sample history (seeded, never sent)")
     service_url = start_service(data_dir, args.service_port,
                                 delay_ms=DEMO_SLOW_DELAY_MS if args.demo_slow else 0)
-    app = create_app(args.db, service_url=service_url, demo=args.demo, data_dir=data_dir)
+    app = create_app(args.db, service_url=service_url, demo=args.demo, data_dir=data_dir,
+                     scanner=scanner)
     print(f"app:   http://{args.host}:{args.port}")
     print(f"inbox: {service_url}/inbox  (service log: {data_dir / 'service.log'})")
     if args.demo:
