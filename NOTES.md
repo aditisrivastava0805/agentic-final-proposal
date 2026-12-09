@@ -959,3 +959,16 @@ one-word item like "Top" would now read as tip; the sums would usually flag it.
 Report unchanged: all money right 8/8, silently wrong 0/8.
 
 pytest 419 (was 407), vitest 180 (was 179).
+
+## 2026-12-09: X3 checkpoint: near-miss labels only in the summary (`c83a4d6`)
+
+**Why.** The owner tightened decision 122. Read anywhere, the near-miss rule would turn
+a one-word item such as "Tap" into a tip.
+
+**What changed.** The rule now applies only in the summary region: at or after the
+first subtotal-type line, or, with no subtotal, below the last quantity line. Two new
+tests failed first: "Tap" among the items stays an item while "IiP" below is still tip,
+with and without a subtotal. The IiP fixture still passes; report unchanged (all money
+right 8/8, silently wrong 0/8).
+
+pytest 421 (was 419), vitest 180 (unchanged).
