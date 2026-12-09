@@ -57,19 +57,21 @@ class Box:
         return re.search(r"[A-Za-z]{2}", self.text) is not None
 
 
-def classify(label):
-    """A label's kind, "ignore", or None for anything else."""
+def classify(label, summary=False):
+    """A label's kind, "ignore", or None for anything else. `summary` says the line
+    is below the items, where a near-miss of tip, tax or total is allowed."""
     if IGNORE.search(label):
         return "ignore"
     for kind, pattern in KEYWORDS:
         if pattern.search(label):
             return kind
-    return misread_summary(label)
+    return misread_summary(label) if summary else None
 
 
 def misread_summary(label):
     """OCR reads "Tip" as "IiP": a one-word label one letter away from tip, tax or
-    total is that word (decision 122). Short words only, where one letter is a lot."""
+    total is that word (decision 122). Short words only, where one letter is a lot,
+    and only below the items, so an item called "Tap" stays an item."""
     word = label.strip(" .:*").lower()
     if len(word) > 6 or not word.isalnum():
         return None
@@ -158,7 +160,8 @@ def parse(lines):
         above = [b for b in boxes if not in_summary(b)]
         summary = [b for b in boxes if in_summary(b)]
     return {"merchant": find_merchant(above),
-            "lines": item_lines(above, line_height) + summary_lines(summary, line_height)}
+            "lines": item_lines(above, line_height, has_subtotal=start is not None)
+                     + summary_lines(summary, line_height)}
 
 
 def reply_line(kind, name, amount):
@@ -167,8 +170,8 @@ def reply_line(kind, name, amount):
     return {"kind": kind, "name": name, "amount": amount}
 
 
-def item_lines(boxes, line_height):
-    """Everything above the summary block."""
+def item_lines(boxes, line_height, has_subtotal):
+    """Everything above the summary block; with no subtotal line, everything."""
     prices = [b for b in boxes if b.is_amount]
     if not prices:
         return []
@@ -179,21 +182,26 @@ def item_lines(boxes, line_height):
     quantities = [b for b in boxes if QUANTITY_LINE.match(b.text) and b.y <= top]
     if len(quantities) == len(prices):
         return [reply_line("item", q.text, p.text) for q, p in zip(quantities, prices)]
-    return row_lines(boxes, line_height)
+    if has_subtotal or not quantities:
+        return row_lines(boxes, line_height)
+    # No subtotal: the summary starts below the last quantity line.
+    return row_lines(boxes, line_height, summary_below=quantities[-1].y - line_height / 2)
 
 
 def summary_lines(boxes, line_height):
     """From the first subtotal down."""
-    labels = [b for b in boxes if not b.is_amount and classify(b.text) in SUMMARY_KINDS]
+    labels = [b for b in boxes
+              if not b.is_amount and classify(b.text, summary=True) in SUMMARY_KINDS]
     amounts = [b for b in boxes if b.is_amount]
     if len(labels) == len(amounts):
-        return [reply_line(classify(lab.text), lab.text, a.text)
+        return [reply_line(classify(lab.text, summary=True), lab.text, a.text)
                 for lab, a in zip(labels, amounts)]
-    return row_lines(boxes, line_height)
+    return row_lines(boxes, line_height, summary_below=float("inf"))
 
 
-def row_lines(boxes, line_height):
-    """Match by row: each row's label and its rightmost amount."""
+def row_lines(boxes, line_height, summary_below=None):
+    """Match by row: each row's label and its rightmost amount. Rows lower than
+    `summary_below` are in the summary region."""
     rows = []
     for box in boxes:
         if rows and abs(rows[-1][0].y - box.y) <= 0.7 * line_height:
@@ -216,7 +224,8 @@ def row_lines(boxes, line_height):
         if label is None:
             continue
         # "1 Tip Top Burger" is food whatever words it contains.
-        kind = "item" if QUANTITY_LINE.match(label) else classify(label)
+        in_summary = summary_below is not None and row[0].y < summary_below
+        kind = "item" if QUANTITY_LINE.match(label) else classify(label, in_summary)
         if kind == "ignore" or (kind is None and seen_total):
             continue
         seen_total = seen_total or kind == "total"

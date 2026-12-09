@@ -202,7 +202,9 @@ def test_nothing_read():
     ("Tota1", "total"), ("Tea", None), ("Toast", None), ("Pie", None),
 ])
 def test_a_short_label_one_letter_from_tip_tax_or_total(label, kind):
-    assert scan_parser.classify(label) == kind
+    assert scan_parser.classify(label, summary=True) == kind
+    # Among the items only an exact keyword counts ("Tax:" is the word itself).
+    assert scan_parser.classify(label) == ("tax" if label == "Tax:" else None)
 
 
 def test_an_item_below_the_summary_is_flagged():
@@ -219,3 +221,17 @@ def test_discounts_and_fees_below_the_subtotal_are_normal():
                                     ("discount", "Coupon", "-1.00"), ("fee", "Delivery", "2.00"),
                                     ("total", "Total", "6.00")))
     assert result["flags"] == []
+
+
+def test_a_one_word_item_like_tap_stays_an_item():
+    lines = parsed(("1 Soup", L, 1), ("$5.00", R, 1), ("Tap", L, 2), ("$4.00", R, 2),
+                   ("1 Bread", L, 3), ("$2.00", R, 3), ("Subtotal", L, 4), ("$11.00", R, 4),
+                   ("IiP", L, 5), ("$2.00", R, 5), ("Total", L, 6), ("$13.00", R, 6))
+    assert ("item", "Tap", "$4.00") in lines and ("tip", "IiP", "$2.00") in lines
+
+
+def test_without_a_subtotal_the_summary_starts_after_the_last_quantity_line():
+    lines = parsed(("1 Soup", L, 1), ("$5.00", R, 1), ("Tap", L, 2), ("$4.00", R, 2),
+                   ("1 Bread", L, 3), ("$2.00", R, 3), ("IiP", L, 4), ("$2.00", R, 4),
+                   ("Total", L, 5), ("$13.00", R, 5))
+    assert ("item", "Tap", "$4.00") in lines and ("tip", "IiP", "$2.00") in lines
