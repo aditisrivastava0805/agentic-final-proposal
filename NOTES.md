@@ -914,3 +914,30 @@ The four real receipts add up with no flags, but the rules were built around the
 that is not an accuracy score.
 
 pytest 382 (was 294), vitest 179 (was 165).
+
+## 2026-12-08: X3 checkpoint: accuracy report (`4f8c0e7`)
+
+**What was built.** `scan_eval.py` scores the scanner against the owner's hand-written
+labels: four fake receipts (2 dev, 2 test; committed) and four real ones (private).
+Result: all money right on 8/8 and silently wrong 0/8. The only miss is one test
+receipt's merchant name, left alone because tuning on a test receipt would spoil the
+score. Six of the eight shaped the rules, so only the two test ones measure accuracy.
+
+**Two dev misses fixed, failing tests first** (decision 121).
+- lone_star_noodle: the first guess was the "-$3.65" format or the discount breaking the
+  item count. Printing the box positions showed otherwise: the photo tilts the opposite
+  way from Yamas, so every amount, even the total, sat above the word "Subtotal" and was
+  read as an item price. Clearly tilted boxes are now straightened first.
+- cedar_taqueria: the name was read correctly but with confidence 0.5, which the parser
+  skips as background clutter. It is now used when no confident line is above the address.
+
+The owner asked that the 0.1 tilt cutoff, based on one receipt, be re-checked later.
+
+**Things found on the way.**
+- The fake photos held GPS coordinates. Re-encoding to remove them changed what OCR read
+  on two photos, so the metadata bytes were blanked in place instead.
+- On a re-encoded lone_star copy OCR read "Tip" as "IiP", making the tip an item. The
+  total still added up; only the subtotal check flagged it. A recording is one reading,
+  and the same photo saved differently can scan differently.
+
+pytest 407 (was 382), vitest unchanged.
