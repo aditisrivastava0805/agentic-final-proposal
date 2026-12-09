@@ -39,6 +39,7 @@ REPLY_SCHEMA = {
 }
 
 DEFAULT_LABEL = "Receipt"
+SUMMARY = ("subtotal", "tax", "tip", "total")
 DISCOUNT_TOTAL = re.compile(r"discount total|total discount", re.IGNORECASE)
 
 
@@ -127,6 +128,13 @@ def check_reply(reply):
         flags.append({"code": "missing_total"})
     if len({c for c in amounts["total"] if c is not None}) > 1:
         flags.append({"code": "multiple_totals"})
+    # Food is listed above the subtotal, tax, tip and total. An item below them is
+    # usually a summary line misread, which the sums can miss (decision 122).
+    summary = [n for n, line in enumerate(lines, 1) if line["kind"] in SUMMARY]
+    late = [n for n, line in enumerate(lines, 1)
+            if line["kind"] == "item" and summary and n > summary[0]]
+    if late:
+        flags.append({"code": "item_after_summary", "line": late[0]})
     return {"draft": draft, "flags": flags + bad + negative}
 
 

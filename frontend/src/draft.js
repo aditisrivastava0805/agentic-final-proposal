@@ -184,6 +184,7 @@ export function scanWarnings({ draft, flags }) {
     subtotal_mismatch: (f) => `The items come to ${formatCents(f.computed_cents)}, but the receipt's subtotal says ${formatCents(f.printed_cents)}. An item may be missing or misread.`,
     missing_total: () => "We couldn't find the total. Type it in so we can check the rest.",
     multiple_totals: () => "The receipt shows more than one total. We used the last one.",
+    item_after_summary: () => "We found an item below the subtotal or total. It may be a misread tax or tip line: check the items.",
     bad_amount: () => "We couldn't read every amount. Check the prices and fill in any blanks.",
     negative_amount: () => "A tax, tip or total came out negative, so we left it blank.",
   };

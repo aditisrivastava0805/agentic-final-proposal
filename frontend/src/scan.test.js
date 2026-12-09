@@ -53,6 +53,10 @@ describe("scanWarnings", () => {
     expect(text).toContain("$131.66");
     expect(text).toContain("$132.66");
   });
+  test("an item below the summary has its own warning", () => {
+    const [text] = scanWarnings({ ...CLEAN, flags: [{ code: "item_after_summary", line: 6 }] });
+    expect(text).toContain("below the subtotal");
+  });
   test("two unreadable lines are one warning; a blank tax is named", () => {
     const flags = [{ code: "bad_amount", line: 1 }, { code: "bad_amount", line: 3 }];
     const warnings = scanWarnings({ draft: { ...SCANNED, tax_cents: null }, flags });

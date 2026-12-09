@@ -64,7 +64,28 @@ def classify(label):
     for kind, pattern in KEYWORDS:
         if pattern.search(label):
             return kind
-    return None
+    return misread_summary(label)
+
+
+def misread_summary(label):
+    """OCR reads "Tip" as "IiP": a one-word label one letter away from tip, tax or
+    total is that word (decision 122). Short words only, where one letter is a lot."""
+    word = label.strip(" .:*").lower()
+    if len(word) > 6 or not word.isalnum():
+        return None
+    return next((w for w in ("tip", "tax", "total") if one_letter_apart(word, w)), None)
+
+
+def one_letter_apart(a, b):
+    """Edit distance exactly 1: one letter changed, added or dropped."""
+    if len(a) < len(b):
+        a, b = b, a
+    if len(a) - len(b) > 1 or a == b:
+        return False
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x != y:
+            return a[i + 1:] == (b[i + 1:] if len(a) == len(b) else b[i:])
+    return True
 
 
 def to_boxes(lines):

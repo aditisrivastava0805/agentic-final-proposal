@@ -193,3 +193,29 @@ def test_a_tilted_photo_reads_like_a_straight_one(slope):
 
 def test_nothing_read():
     assert scan_parser.parse([]) == {"merchant": "", "lines": []}
+
+
+# --- misread summary labels (decision 122) ------------------------------------------
+
+@pytest.mark.parametrize("label, kind", [
+    ("IiP", "tip"), ("Tlp", "tip"), ("Tax:", "tax"), ("Tux", "tax"), ("Totl", "total"),
+    ("Tota1", "total"), ("Tea", None), ("Toast", None), ("Pie", None),
+])
+def test_a_short_label_one_letter_from_tip_tax_or_total(label, kind):
+    assert scan_parser.classify(label) == kind
+
+
+def test_an_item_below_the_summary_is_flagged():
+    result = scan.check_reply(reply(("item", "Soup", "5.00"), ("subtotal", "Subtotal", "5.00"),
+                                    ("item", "IiP", "1.00"), ("item", "Bread", "2.00"),
+                                    ("total", "Total", "8.00")))
+    assert result["flags"] == [
+        {"code": "subtotal_mismatch", "computed_cents": 800, "printed_cents": 500},
+        {"code": "item_after_summary", "line": 3}]
+
+
+def test_discounts_and_fees_below_the_subtotal_are_normal():
+    result = scan.check_reply(reply(("item", "Soup", "5.00"), ("subtotal", "Subtotal", "5.00"),
+                                    ("discount", "Coupon", "-1.00"), ("fee", "Delivery", "2.00"),
+                                    ("total", "Total", "6.00")))
+    assert result["flags"] == []
