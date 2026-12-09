@@ -941,3 +941,21 @@ The owner asked that the 0.1 tilt cutoff, based on one receipt, be re-checked la
   and the same photo saved differently can scan differently.
 
 pytest 407 (was 382), vitest unchanged.
+
+## 2026-12-09: X3 checkpoint: misread summary labels (`6ae8e15`)
+
+**Why.** Re-saving the fake lone_star photo made OCR read "Tip" as "IiP", so the tip
+became an item. The total still added up, and only the subtotal check noticed: on a
+receipt with no printed subtotal, the money would have been silently wrong.
+
+**What was built** (decision 122, owner's design). A one-word label one letter from
+tip, tax or total is that kind. A new warning, `item_after_summary`, is raised when an
+item comes after the first subtotal, tax, tip or total line. Discounts and fees there
+are normal, so they don't count. Either fix alone catches the IiP scan. The fixture
+`checks/lone_star_iip.json` is that recording; it failed before the change.
+
+**Things found on the way.** None of the eight receipts raises the new warning. A
+one-word item like "Top" would now read as tip; the sums would usually flag it.
+Report unchanged: all money right 8/8, silently wrong 0/8.
+
+pytest 419 (was 407), vitest 180 (was 179).
