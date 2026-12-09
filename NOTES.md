@@ -972,3 +972,21 @@ with and without a subtotal. The IiP fixture still passes; report unchanged (all
 right 8/8, silently wrong 0/8).
 
 pytest 421 (was 419), vitest 180 (unchanged).
+
+## 2026-12-09: X3 closed (`0567631`)
+
+**Decision.** The owner skipped the Ollama and Claude backends: X3 ships with the free
+Apple Vision scanner only. The two backends are listed under "Optional later" in
+docs/STRETCH.md; the scanner interface (decision 113) is ready for them.
+
+**Docs.** README and DEMO.md gained a short "Scan a receipt" step (macOS only, the
+photo is never saved, warnings never correct), README lists `scan_eval.py`, and DEMO.md's
+test counts were brought up to date (they still said 294 / 163). CLAUDE.md's Known
+limitations note that a receipt with neither a subtotal nor quantity lines gets no
+near-miss label matching, and that scanning needs macOS. STRETCH.md rule 1 now says to
+branch off `dev`.
+
+**X3 in total** (`6a28199` to here): Scan receipt on add-outing step 2, decisions
+113-122, all money right 8/8 and silently wrong 0/8 on the owner's labels.
+
+pytest 421 (was 294 before X3), vitest 180 (was 165 before X3).
