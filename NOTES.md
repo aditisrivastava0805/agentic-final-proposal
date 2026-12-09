@@ -888,3 +888,29 @@ still fetches once. `frontend/dist` rebuilt; a second build gives the same file 
 so dist matches the source. No server, API, insights or mark-paid code changed.
 
 pytest 294 (unchanged), vitest 165 (was 163).
+
+## 2026-12-08: X3 checkpoint: scanning with Apple Vision (`6a28199`)
+
+**What was built.** Scan receipt on add-outing step 2. Apple Vision reads the photo on
+the Mac, `scan_parser.py` turns the text boxes into a reply, `scan.py` turns that into
+a draft with warnings, and the draft fills the normal editor. Nothing is saved, and the
+photo never touches disk.
+
+**Decisions the owner made** (113-120). The free local scanner is the default, with
+other backends opt-in. The owner added the tip words, the "Discount Total" rule, and
+the in-order pairing rules for tilted photos, and wrote all nine check fixtures.
+
+**Things found on the way.**
+- On the Yamas photo every summary amount sits beside the *next* label, so matching by
+  row gives wrong answers. Pairing in order when the counts match fixes it.
+- Items tilt too: $18.00 was nearer to "No Bread" than to "1 Greek omelette". The total
+  would still be right, so no flag could catch it; hence the same rule for items.
+- The quantity pattern also matches street addresses ("5308 Balcones Drive"), which broke
+  the count. Only lines near or below the first price count.
+- A form upload would have put big photos in a temporary file, so the photo is the raw
+  request body instead.
+
+The four real receipts add up with no flags, but the rules were built around them, so
+that is not an accuracy score.
+
+pytest 382 (was 294), vitest 179 (was 165).
