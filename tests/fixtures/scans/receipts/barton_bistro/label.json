@@ -1,0 +1,45 @@
+{
+  "split": "test",
+  "merchant": "Barton Springs Bistro",
+  "items": [
+    {
+      "name": "1 Margherita Pizza",
+      "price_cents": 1600
+    },
+    {
+      "name": "1 Caesar Salad",
+      "price_cents": 1100
+    },
+    {
+      "name": "1 Caesar Salad",
+      "price_cents": 1100
+    },
+    {
+      "name": "2 Iced Tea",
+      "price_cents": 700
+    },
+    {
+      "name": "1 Mushroom Risotto",
+      "price_cents": 1950
+    },
+    {
+      "name": "1 Grilled Salmon",
+      "price_cents": 2400
+    },
+    {
+      "name": "1 Kids Pasta",
+      "price_cents": 850
+    },
+    {
+      "name": "1 Tiramisu",
+      "price_cents": 900
+    },
+    {
+      "name": "1 Gelato",
+      "price_cents": 650
+    }
+  ],
+  "tax_cents": 928,
+  "tip_cents": 2250,
+  "total_cents": 14428
+}

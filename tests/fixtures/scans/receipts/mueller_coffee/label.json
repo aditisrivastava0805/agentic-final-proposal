@@ -1,0 +1,29 @@
+{
+  "split": "test",
+  "merchant": "Mueller Coffee Co.",
+  "items": [
+    {
+      "name": "1 Oat Latte",
+      "price_cents": 575
+    },
+    {
+      "name": "1 Cold Brew",
+      "price_cents": 450
+    },
+    {
+      "name": "2 Blueberry Muffin",
+      "price_cents": 700
+    },
+    {
+      "name": "1 Breakfast Taco",
+      "price_cents": 425
+    },
+    {
+      "name": "Coupon",
+      "price_cents": -200
+    }
+  ],
+  "tax_cents": 161,
+  "tip_cents": 0,
+  "total_cents": 2111
+}

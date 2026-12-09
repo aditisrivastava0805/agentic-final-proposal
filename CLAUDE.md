@@ -361,6 +361,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 118 | Photos | In memory only: the raw request body, 10 MB limit, never written to disk or logged. A scan needs a viewer and writes nothing to `app.db` | APPROVED |
 | 119 | Scan accuracy | Hand-labeled receipts marked `dev` (may be tuned on) or `test` (only measured), reported as counts per field, including "silently wrong" (wrong money, no flag). Real receipts stay in the git-ignored `scan_private/` | APPROVED |
 | 120 | OCR pairing (tilted photos) | From the first subtotal-type label down, summary labels and amounts are paired in order if the counts match. Above it, quantity lines (`^\d+\s+[A-Za-z]`, only near or below the first price, so addresses don't count) and prices likewise. Otherwise rows are matched; an amount-only row belongs to the unpriced label just above. Lone numbers and unpriced lines never become items | APPROVED |
+| 121 | Clearly tilted photos; unsure names | Before parsing, text boxes are straightened when they clearly tilt: the amount from how box height grows with width (slope ≥ 0.1, and at least 3 amounts), the direction from the price column's lean. Milder tilt is left to decision 120. **The 0.1 cutoff is based on one receipt (lone_star_noodle); re-check it when more tilted receipts are added.** A merchant name OCR was unsure of is used only when no confident line is above the address | APPROVED |
 
 ## Milestones
 
@@ -407,7 +408,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **X3 receipt scanning on `stretch/receipt-scan`: Apple Vision works in the app; next the accuracy report, then the Ollama and Claude backends.**
+Current milestone: **X3 receipt scanning on `stretch/receipt-scan`: Apple Vision works in the app and the accuracy report is done; next the Ollama and Claude backends.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 

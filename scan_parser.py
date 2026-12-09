@@ -6,13 +6,15 @@ OCR gives loose pieces of text with positions, so the work is deciding which
 amount belongs to which label. Same row is the obvious answer, but in a tilted
 photo every amount sits lower than its label, sometimes beside the NEXT one. So
 where the number of labels equals the number of amounts, they are paired in
-order from the top, and tilt doesn't matter. Otherwise it falls back to rows.
+order from the top, and mild tilt doesn't matter. Otherwise it falls back to
+rows. A clearly tilted photo has its boxes straightened first.
 Either way scan.check_reply adds everything up, so a wrong amount is flagged.
 """
 
 import re
 from dataclasses import dataclass
-from statistics import median
+from itertools import combinations
+from statistics import mean, median
 
 # The last two digits and the dot make it money. Letters OCR confuses with
 # digits are allowed, so "17.O0" reaches check_reply and is flagged unreadable.
@@ -34,6 +36,7 @@ KEYWORDS = [
     ("fee", re.compile(r"\bfee\b|\bdelivery\b|\bsurcharge\b", re.I)),
 ]
 SUMMARY_KINDS = {"subtotal", "tip", "tax", "total", "discount"}
+MIN_TILT = 0.1  # below this, leave the boxes alone (decision 121)
 HEADER = re.compile(r"^(ordered|server|check|table|guest|order|date)\b", re.I)
 
 
@@ -82,9 +85,44 @@ def to_boxes(lines):
     return sorted(boxes, key=lambda b: (-b.y, b.x))
 
 
+def find_tilt(lines):
+    """How far the text climbs (+) or falls (-) per unit to the right; 0 if unclear."""
+    # How much: a box drawn around tilted text gets taller as the text gets longer.
+    sizes = [line["box"][2:] for line in lines]
+    slopes = [(h2 - h1) / (w2 - w1) for (w1, h1), (w2, h2) in combinations(sizes, 2)
+              if abs(w2 - w1) > 0.02]
+    tilt = median(slopes) if slopes else 0
+    # Which way: the price column leans with the paper.
+    prices = [line["box"] for line in lines if AMOUNT.fullmatch(line["text"].strip())]
+    if tilt < MIN_TILT or len(prices) < 3:
+        return 0
+    middles = [y + h / 2 for x, y, w, h in prices]
+    edges = [x + w for x, y, w, h in prices]
+    mid_y, mid_x = mean(middles), mean(edges)
+    lean = sum((y - mid_y) * (x - mid_x) for y, x in zip(middles, edges))
+    if lean == 0:
+        return 0
+    return tilt if lean < 0 else -tilt
+
+
+def straighten(lines):
+    """The same lines with a clear tilt taken out, so each row is level again."""
+    tilt = find_tilt(lines)
+    if tilt == 0:
+        return lines
+    result = []
+    for line in lines:
+        x, y, w, h = line["box"]
+        middle = y + h / 2 - tilt * (x + w / 2)
+        # Without the height the tilt added, or neighboring rows would merge.
+        height = max(h - abs(tilt) * w, 0.3 * h)
+        result.append({**line, "box": [x, middle - height / 2, w, height]})
+    return result
+
+
 def parse(lines):
     """OCR lines -> a reply in scan.REPLY_SCHEMA's shape."""
-    boxes = to_boxes(lines)
+    boxes = to_boxes(straighten(lines))
     if not boxes:
         return {"merchant": "", "lines": []}
     line_height = median(b.height for b in boxes)
@@ -167,17 +205,22 @@ def row_lines(boxes, line_height):
 
 def find_merchant(boxes):
     """The line just above the street address, else the top line; "" if the
-    photo starts below the name."""
+    photo starts below the name. A line OCR was unsure of is usually background
+    clutter, so it is used only if nothing else is above the address."""
     first_price = next((b.y for b in boxes if b.is_amount), None)
-    previous = top = None
+    previous = top = unsure = None
     for box in boxes:
         if (first_price is not None and box.y <= first_price) or HEADER.match(box.text):
             break
         if QUANTITY_LINE.match(box.text):
-            if previous:
-                return previous
+            if previous or unsure:
+                return previous or unsure
             break
-        if box.has_letters and box.sure:  # background clutter reads as odd words
-            previous = box.text.strip(" •*·-")
-            top = top or previous
+        if box.has_letters:
+            name = box.text.strip(" •*·-")
+            if box.sure:
+                previous = name
+                top = top or name
+            else:
+                unsure = name
     return top or ""

@@ -1,0 +1,29 @@
+{
+  "split": "dev",
+  "merchant": "Lone Star Noodle House",
+  "items": [
+    {
+      "name": "2 Pork Dumplings",
+      "price_cents": 1200
+    },
+    {
+      "name": "1 Dan Dan Noodles",
+      "price_cents": 1450
+    },
+    {
+      "name": "1 Cucumber Salad",
+      "price_cents": 675
+    },
+    {
+      "name": "1 Jasmine Tea",
+      "price_cents": 325
+    },
+    {
+      "name": "Happy Hour 10% off",
+      "price_cents": -365
+    }
+  ],
+  "tax_cents": 271,
+  "tip_cents": 657,
+  "total_cents": 4213
+}

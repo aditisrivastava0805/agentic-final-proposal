@@ -163,5 +163,33 @@ def test_merchant_skips_text_ocr_was_unsure_of():
     assert scan_parser.parse(lines)["merchant"] == "Raku Sushi"
 
 
+def test_merchant_uses_an_unsure_line_when_it_is_all_there_is():
+    lines = ocr(("Cedar Park Taqueria", L, 0), ("45 Sample Ave", L, 1),
+                ("1 Elote", L, 5), ("$5.50", R, 5))
+    lines[0]["confidence"] = 0.5
+    assert scan_parser.parse(lines)["merchant"] == "Cedar Park Taqueria"
+
+
+def tilted(lines, slope):
+    """The same OCR boxes as if the photo were turned: text climbs to the right
+    by `slope`, boxes grow taller, and columns lean."""
+    result = []
+    for line in lines:
+        x, y, w, h = line["box"]
+        w = len(line["text"]) * 0.012  # as wide as its text
+        middle = y + h / 2
+        result.append({**line, "box": [x - slope * middle, middle + slope * (x + w / 2)
+                                       - (h + abs(slope) * w) / 2, w, h + abs(slope) * w]})
+    return result
+
+
+@pytest.mark.parametrize("slope", [-0.25, 0.25])
+def test_a_tilted_photo_reads_like_a_straight_one(slope):
+    lines = ocr(("Cafe", L, 0), ("Dan Dan Noodles", L, 5), ("$14.50", R, 5),
+                ("Salad", L, 6), ("$6.75", R, 6), ("Subtotal", L, 8), ("$21.25", R, 8),
+                ("Tax", L, 9), ("$1.75", R, 9), ("Total", L, 10), ("$23.00", R, 10))
+    assert scan_parser.parse(tilted(lines, slope)) == scan_parser.parse(lines)
+
+
 def test_nothing_read():
     assert scan_parser.parse([]) == {"merchant": "", "lines": []}
