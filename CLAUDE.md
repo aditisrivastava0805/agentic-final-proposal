@@ -73,8 +73,8 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
    decisions the owner made or overrode, any bug and how its cause was found, and the
    milestone's commit hash. A commit can't contain its own hash, so commit the entry
    right after the milestone as a follow-up commit, `Notes: <milestone>`.
-8. **Branch.** Phase 2 work happens on branch `web-app`. Merge into `main` only when
-   the owner approves, with all tests passing and the demo working from a fresh clone.
+8. **Branch.** Work on stretch/* or docs/* branches. Never merge into or push main (see
+   Branch rule); the owner opens PRs and merges on GitHub.
 9. **Design.** All UI follows `DESIGN.md` and uses only the variables in
    `frontend/src/tokens.css`. No new colors, fonts, shadows or radii without asking.
    Every page needs its empty, loading and error states. The target is laptop and
@@ -384,7 +384,6 @@ One at a time, each with its own plan and approval.
 | # | Feature | New logic to test |
 |---|---|---|
 | S1 | Mark as paid (built as S-A, decisions 106-112; it changes no balance, since settled outings are already out of balances) | `group_two_outings_paid.json`: 4 of 6 paid, then All square |
-| S2 | Weighted shares ("had a little") | Owner's hand-worked half-share fixture |
 | S3 | Option to charge gratuity on pre-discount prices | The sushi bill under both rules |
 | S4 | Edit and delete outings before settle-up, with clear locking after | Editing a locked outing is refused |
 | S5 | Activity feed per group | Entry order and content |
@@ -400,7 +399,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **S-A (Mark as paid, decisions 106-112): built on branch `stretch/mark-paid`** (off `main` at 1d19b35); awaiting the owner's click-through and merge. W1-W4 and X1 are merged into `main`.
+Current milestone: **S-A merged (7ef01fc, graded). Next: X3 receipt scanning on `stretch/receipt-scan`.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 
@@ -414,8 +413,7 @@ Stretch work: follow docs/STRETCH.md (rules + current milestone).
 - Names are identities. Two different people with the same name are one person.
 - At most 10 people per event or group settle-up, because exact-minimum settlement is
   exponential.
-- Shares are equal among the people on an item; partial shares ("had a little") are not
-  supported until S2.
+- A shared item is split equally; weighted shares are not planned.
 - "Viewing as" is not authentication: anyone can pick any name. The membership check
   on writes (decision 104) trusts the `X-Viewer-Id` header, so it stops honest mistakes,
   not someone who sends a member's id on purpose.

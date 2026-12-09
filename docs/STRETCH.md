@@ -4,13 +4,13 @@ Read this together with CLAUDE.md. CLAUDE.md's rules, invariants and decisions s
 
 ## How every stretch milestone works
 
-1. **One milestone at a time.** Branch off `main`, named `stretch/<short-name>`.
+1. **One milestone at a time.** Branch off the latest `docs/stretch-done` (or whichever branch the owner names), never off `main`. Name it `stretch/<short-name>`.
 2. **Plan mode first.** Show the plan, any schema change, and the decisions that need my call. Wait for my approval before writing code.
 3. **Money or count logic needs an owner-written fixture.** I hand-work the expected numbers; put them in the plan so I can check them before tests are written.
 4. **Bugs get a failing test first.** Show it failing on the old code, then fix.
 5. **Protect the core.** Don't change `split.py` results, `runner.py`, `service.py` or the idempotency/crash logic unless the milestone says so. All existing tests must pass unchanged.
 6. **Finish:** decisions in CLAUDE.md, rebuild and commit `frontend/dist`, update DEMO.md (the walkthrough) wherever behavior changed, commit, then a `Notes:` commit. Report the new pytest and vitest counts.
-7. **Don't merge or push.** I merge after checking it in the browser and running the walkthrough.
+7. **Don't merge or push;** the owner pushes and opens PRs.
 
 ## Done
 
