@@ -117,6 +117,15 @@ cents. The browser only formats the results.
 - **Rounding** happens once, at the end, and the leftover cents go to the largest
   fractions. So the seven shares add up to exactly $131.66, not a cent more or less.
 
+### Scan a receipt (macOS only)
+
+On step 2, **Scan receipt** takes a photo of a paper receipt instead of typing it. It is
+read on your Mac by Apple Vision: free, no key, nothing sent anywhere, and **the photo
+is never saved**. The items, tax, tip and printed total fill in; pick who paid and
+check every line, because a scan is only a suggestion. If what was read doesn't add up
+(a missed item, a misread amount, an item below the total), a warning says so; nothing
+is corrected for you. Then continue as usual. On other systems the button is hidden.
+
 ### An even split: Late-night tacos
 
 Click **See group balances** (or go back to the group) → **Add an outing**.
@@ -376,8 +385,8 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 ## 8. Running the tests
 
 ```
-.venv/bin/python -m pytest -q          # 294 tests, about 30 seconds
-cd frontend && npm install && npm test # 163 tests (needs Node)
+.venv/bin/python -m pytest -q          # 421 tests, about 30 seconds
+cd frontend && npm install && npm test # 180 tests (needs Node)
 ```
 
 The money is checked against hand-worked fixtures, never against the code's own

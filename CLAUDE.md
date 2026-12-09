@@ -409,11 +409,17 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **X3 receipt scanning on `stretch/receipt-scan`: Apple Vision works in the app and the accuracy report is done; next the Ollama and Claude backends.**
+Current milestone: **none. X3 receipt scanning is done on `stretch/receipt-scan` (Apple Vision); the Ollama and Claude backends moved to "optional later" in docs/STRETCH.md.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 
 ## Known limitations (document, do not fix)
+
+- Receipt scanning: on a receipt with neither a subtotal line nor quantity lines, the
+  summary region can't be found, so a misread "Tip"/"Tax"/"Total" (decision 122) isn't
+  recognized. `item_after_summary` catches it only below an exact Tax, Tip or Total
+  line; otherwise only the total check can.
+- Receipt scanning needs macOS (Apple Vision); elsewhere the button is hidden.
 
 - Process crashes only. Relies on SQLite commit durability; no handling of power loss,
   disk corruption, or a deleted database file.

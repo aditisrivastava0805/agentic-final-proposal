@@ -4,7 +4,7 @@ Read this together with CLAUDE.md. CLAUDE.md's rules, invariants and decisions s
 
 ## How every stretch milestone works
 
-1. **One milestone at a time.** Branch off the latest `docs/stretch-done` (or whichever branch the owner names), never off `main`. Name it `stretch/<short-name>`.
+1. **One milestone at a time.** Branch off `dev`, never off `main`. Name it `stretch/<short-name>`.
 2. **Plan mode first.** Show the plan, any schema change, and the decisions that need my call. Wait for my approval before writing code.
 3. **Money or count logic needs an owner-written fixture.** I hand-work the expected numbers; put them in the plan so I can check them before tests are written.
 4. **Bugs get a failing test first.** Show it failing on the old code, then fix.
@@ -27,13 +27,13 @@ Merged in 7ef01fc (PR #4):
 - S-A: Mark as paid (decisions 106-112), checked against the owner's `group_two_outings_paid` fixture
 - Fix: hub tabs showed every panel at once (`.stack`'s `display: flex` beat `[hidden]`)
 
-## Next: X3 — Receipt scanning
+Done on `stretch/receipt-scan` (not merged yet):
 
-- "Scan receipt" on the add-outing step; backend returns a draft from a vision model and never writes to `app.db`.
-- A pure validation function checks items − discounts + tax + tip against the printed total and flags mismatches (never auto-corrects).
-- The draft pre-fills the existing itemized editor; the user assigns people and saves through the normal path.
-- `ANTHROPIC_API_KEY` from the environment only; `.env` in `.gitignore`; with no key the button is hidden. Images are never stored.
-- Tests use a fake scanner and recorded JSON replies (fake receipts only), with hand-worked expected flags; one live test skipped without a key.
+- X3: receipt scanning with the free Apple Vision scanner (decisions 113-122). Scan receipt on add-outing step 2, read on the Mac with no key; the photo is never saved. Python turns printed text into cents and flags anything that doesn't add up, never correcting it. Accuracy against the owner's labels: all money right 8/8, silently wrong 0/8 (only the 2 test receipts measure accuracy).
+
+## Optional later
+
+- **X3 backends: Ollama and Claude.** The scanner is already pluggable (decision 113): add `ollama` (local model, `RECEIPT_SCANNER=ollama` + `OLLAMA_MODEL`) and `claude` (`RECEIPT_SCANNER=claude` + `ANTHROPIC_API_KEY`, from the environment only), each recorded and scored with `scan_eval.py` against the same labels. An API key alone never sends a photo out.
 
 ## After the class (in this order)
 
