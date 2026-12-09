@@ -16,6 +16,7 @@ replace or rewrite it.
 The owner is comfortable with Python and React but new to the systems concepts here.
 Explain the "why" behind each design choice in plain language.
 
+
 ## What this project must demonstrate
 
 1. **Exactly-once sending (phase 1, unchanged).** When an external operation
@@ -141,6 +142,11 @@ Adding an outing is a guided flow with Back and Next on each screen:
 Pages: Home (your groups and balances), Create/edit group, Group hub (a header with
 the viewer's balance and Settle up, then Outings / History / Insights tabs, decision
 105), Add-outing flow, Outing detail, Settle-up status.
+
+## Branch rule (post-submission)
+main is the graded submission (7ef01fc, tag final-submission) and must
+never change. Never commit to, merge into, or push main. Work only on
+stretch/* or docs/* branches. Never push; the owner pushes and opens PRs.
 
 ## Step lifecycle (runner, unchanged)
 

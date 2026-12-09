@@ -27,7 +27,7 @@ Merged in 7ef01fc (PR #4):
 - S-A: Mark as paid (decisions 106-112), checked against the owner's `group_two_outings_paid` fixture
 - Fix: hub tabs showed every panel at once (`.stack`'s `display: flex` beat `[hidden]`)
 
-## Only if S-A is merged by about noon Saturday: X3 — Receipt scanning
+## Next: X3 — Receipt scanning
 
 - "Scan receipt" on the add-outing step; backend returns a draft from a vision model and never writes to `app.db`.
 - A pure validation function checks items − discounts + tax + tip against the printed total and flags mismatches (never auto-corrects).
@@ -37,10 +37,8 @@ Merged in 7ef01fc (PR #4):
 
 ## After the class (in this order)
 
-1. **S-B: weighted shares** — "had a little" = half share. Core change to `split.py`'s event format (optional weights); every phase 1 test must still pass; fixture: the sushi bill with a half share, hand-worked.
-2. **S-C: everyday editing** — edit and delete before settle-up, saved default splits, copy-to-group-chat summary.
-3. **X3: receipt scanning**, if not done Saturday.
-4. **S-D: group life** — activity feed, phone polish.
-5. **Insights round 2** — kind payment stats once Mark as paid exists (never shaming ones).
-6. **S-E: crash harness** — every crash point × every payment, resume each, run against planted bugs, report which crash catches which bug.
-7. **X2: Firebase login, last** — replaces Viewing as and `X-Viewer-Id`; emulator locally, server-side token checks, no credentials in the repo.
+1. **S-C: everyday editing** — edit and delete before settle-up, saved default splits, copy-to-group-chat summary.
+2. **S-D: group life** — activity feed, phone polish.
+3. **Insights round 2** — kind payment stats once Mark as paid exists (never shaming ones).
+4. **S-E: crash harness** — every crash point × every payment, resume each, run against planted bugs, report which crash catches which bug.
+5. **X2: Firebase login, last** — replaces Viewing as and `X-Viewer-Id`; emulator locally, server-side token checks, no credentials in the repo.
