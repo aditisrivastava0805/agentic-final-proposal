@@ -990,3 +990,43 @@ branch off `dev`.
 113-122, all money right 8/8 and silently wrong 0/8 on the owner's labels.
 
 pytest 421 (was 294 before X3), vitest 180 (was 165 before X3).
+
+## 2026-12-10: S-C everyday editing (`208ba04`)
+
+**What was built.** Edit and delete an outing before settle-up, saved splits, and a
+copy-to-group-chat summary (S4, S7 and S6 together), decisions 123-131.
+
+- **Edit** reuses the add-outing flow: `GET /api/outings/<id>/edit` gives the body
+  `PUT` takes, and the flow opens on review with "Save changes". Each outing has a
+  revision; a stale edit is refused ("Someone changed this outing") unless it is an
+  exact repeat, which is a harmless no-op. That keeps the project's "a repeat never
+  makes a second effect" rule while stopping two friends from overwriting each other.
+- **Approve** now sends the revisions its preview came from, closing a gap editing
+  opened: an outing edited while the Approve screen is open is "Review again", never
+  locked in with amounts nobody saw.
+- **Delete** is soft (`deleted_at`): a repeat lands in the same state, and a late retry
+  of the outing's original Save can't re-create it. Locked outings are refused by the
+  API and, underneath, by decision 52's triggers.
+- **Saved splits** are named people sets per group, shown beside Everyone and Clear.
+- **Summary text** is built in Python (`summary.py`) and checked against the owner's
+  `group_two_outings_summary.json`; the browser only copies, with a fallback for plain
+  http on a LAN address.
+
+**Owner's decisions.** Soft delete over hard delete; saved splits as named people sets
+(not receipt templates); summaries on the group hub and the settle-up page; revision
+numbers to close the edit-vs-Approve race.
+
+**Changes from the plan.** The outing views don't carry the revision: two existing
+tests compare those views exactly, and tests must pass unchanged, so the revision
+comes from a new `/edit` endpoint and the balances view's `open_outing_revisions`.
+The `$` formatter is imported from `insights.py` rather than moved. The plan's three
+checkpoint commits became one, because the three parts share `app.py` and `store.py`.
+
+**Bugs.** None in the app. The first API smoke run got 400s from a shell quirk (zsh
+doesn't split an unquoted `$H` into separate header arguments); with the headers
+written out, every endpoint answered as the tests expect.
+
+**Not checked.** The new screens were built and pass their tests, but no one has
+clicked through them in a browser yet.
+
+pytest 449 (was 421), vitest 193 (was 180).

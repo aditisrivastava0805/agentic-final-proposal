@@ -5,6 +5,10 @@
 // (decision 89), so a refresh picks up where it left off. A refresh keeps the
 // same router location key; opening the flow again is a new key, and then a
 // saved draft is only picked up if it's for the same group (or none was given).
+//
+// S-C: EditOuting passes `edit`, a draft made from a saved outing. The flow
+// then opens on review and saves with PUT; an unsaved edit survives a refresh
+// only while the outing is still at the revision it was loaded from.
 
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -24,19 +28,26 @@ function freshState(groupId) {
   return { draft: { ...newDraft(), groupId }, step: 1, saveKey: null, restored: false };
 }
 
-function startState(locationKey, hubGroupId) {
+function editState(edit) {
+  reserveRowIds(edit);
+  return { draft: edit, step: 5, saveKey: null, restored: false };
+}
+
+function startState(locationKey, hubGroupId, edit) {
   const groupId = Number.isInteger(hubGroupId) ? hubGroupId : null;
   const saved = loadDraft();
-  if (!draftFits(saved, locationKey, groupId)) return freshState(groupId);
+  if (!draftFits(saved, locationKey, groupId, edit?.editing ?? null)) {
+    return edit ? editState(edit) : freshState(groupId);
+  }
   reserveRowIds(saved.draft);
   return { draft: saved.draft, step: saved.step, saveKey: saved.saveKey,
            restored: draftHasContent(saved) };
 }
 
-export default function NewOuting() {
+export default function NewOuting({ edit = null }) {
   // "Add an outing" on a group hub opens the flow with that group picked.
   const location = useLocation();
-  const [state, setState] = useState(() => startState(location.key, location.state?.groupId));
+  const [state, setState] = useState(() => startState(location.key, location.state?.groupId, edit));
   const { draft, step, saveKey, restored } = state;
   const group = useApi(draft.groupId === null ? null : `/groups/${draft.groupId}`);
 
@@ -52,7 +63,8 @@ export default function NewOuting() {
   const setSaveKey = (key) => setState((s) => ({ ...s, saveKey: key }));
   const startOver = () => {
     clearDraft();
-    setState(freshState(Number.isInteger(location.state?.groupId) ? location.state.groupId : null));
+    setState(edit ? editState(edit)
+      : freshState(Number.isInteger(location.state?.groupId) ? location.state.groupId : null));
   };
 
   const receipt = draft.receipts[draft.current];
@@ -66,8 +78,8 @@ export default function NewOuting() {
     <>
       {restored && (
         <p className="muted small restored-note">
-          Picked up your draft where you left off.{" "}
-          <Button variant="text" onClick={startOver}>Start over</Button>
+          {edit ? "Picked up your unsaved changes." : "Picked up your draft where you left off."}{" "}
+          <Button variant="text" onClick={startOver}>{edit ? "Undo my changes" : "Start over"}</Button>
         </p>
       )}
       <Step

@@ -1,0 +1,10 @@
+{
+  "description": "S-C copy-to-group-chat texts for group_two_outings.json, checked by the owner in the S-C plan. hub: both outings open. settle_up: after settling up, with group_two_outings_paid.json's marks (4 of 6 paid; Drew and Finley still open). Every amount is the group fixture's own.",
+  "group": "group_two_outings.json",
+  "marks": "group_two_outings_paid.json",
+  "expected": {
+    "hub": "Sushi crew: 2 open outings, $167.66 in all\n- Sushi night: $131.66, paid by Alex\n- Late-night tacos: $36.00, paid by Casey\n\nTo settle up (6 payments):\n- Blair pays Alex $28.53\n- Casey pays Alex $7.16\n- Drew pays Alex $21.22\n- Emery pays Alex $17.99\n- Finley pays Alex $17.99\n- Gray pays Alex $17.99",
+    "settle_up": "Sushi crew settle-up: 4 of 6 paid\n- Blair pays Alex $28.53 (paid)\n- Casey pays Alex $7.16 (paid)\n- Drew pays Alex $21.22\n- Emery pays Alex $17.99 (paid)\n- Finley pays Alex $17.99\n- Gray pays Alex $17.99 (paid)\nStill waiting on $39.21.",
+    "settle_up_all_paid": "Sushi crew settle-up: all 6 paid\n- Blair pays Alex $28.53 (paid)\n- Casey pays Alex $7.16 (paid)\n- Drew pays Alex $21.22 (paid)\n- Emery pays Alex $17.99 (paid)\n- Finley pays Alex $17.99 (paid)\n- Gray pays Alex $17.99 (paid)"
+  }
+}

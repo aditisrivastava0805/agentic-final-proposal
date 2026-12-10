@@ -46,19 +46,28 @@ export default function StepReview({ draft, setDraft, group, goTo, saveKey, setS
     return () => controller.abort();
   }, [bodyText, draft.groupId, attempt]);
 
+  // S-C: an edit saves with PUT, naming the revision it was loaded from
+  // (decision 124). The same body sent twice is a no-op on the server, so it
+  // needs no client_key.
+  const editing = draft.editing ?? null;
   const save = async () => {
     setSaving(true);
     setSaveError(null);
     try {
-      const outing = await api(`/groups/${draft.groupId}/outings`,
-                               { method: "POST", body: { ...JSON.parse(bodyText), client_key: clientKey } });
+      const outing = editing
+        ? await api(`/outings/${editing.outingId}`, {
+          method: "PUT", body: { ...JSON.parse(bodyText), base_revision: editing.revision } })
+        : await api(`/groups/${draft.groupId}/outings`,
+                    { method: "POST", body: { ...JSON.parse(bodyText), client_key: clientKey } });
       clearDraft();
-      navigate(`/outings/${outing.id}`, { state: { saved: true } });
+      navigate(`/outings/${outing.id}`, { state: { saved: editing ? "changes" : true } });
     } catch (e) {
       setSaveError(e.message);
       setSaving(false);
     }
   };
+  const loadLatest = () => { clearDraft(); window.location.reload(); };
+  const stale = saveError?.startsWith("Someone changed this outing");
 
   const edit = (i) => { setDraft((d) => ({ ...d, current: i })); goTo(2); };
   const remove = (i) => setDraft((d) => ({
@@ -77,7 +86,9 @@ export default function StepReview({ draft, setDraft, group, goTo, saveKey, setS
   const many = draft.receipts.length > 1;
   return (
     <div className="stack flow">
-      <StepHeader step={5} title="Review and save" subtitle="Nothing is sent. This just saves the outing." />
+      <StepHeader step={5} title={editing ? "Review your changes" : "Review and save"}
+                  subtitle={editing ? "Nothing is sent. This just updates the outing."
+                    : "Nothing is sent. This just saves the outing."} />
       {built.error && (
         <Card className="needs">
           <h2 className="heading">Receipt {built.unfinished + 1} isn't finished</h2>
@@ -117,10 +128,19 @@ export default function StepReview({ draft, setDraft, group, goTo, saveKey, setS
           <PersonBreakdown people={view.people} showReceipt={many} />
         </>
       )}
-      {saveError && <ErrorMessage message={saveError} />}
+      {saveError && (stale ? (
+        <Card className="needs">
+          <h2 className="heading">Someone changed this outing</h2>
+          <p>A friend saved changes after you opened it. Load the latest, then make your change again.</p>
+          <Button variant="secondary" onClick={loadLatest}>Load the latest</Button>
+        </Card>
+      ) : <ErrorMessage message={saveError} />)}
       <StepFooter>
         <Button variant="secondary" onClick={() => goTo(4)}>Back</Button>
-        <Button onClick={save} disabled={!view || built.error !== null || clientKey === null || saving}>{saving ? "Saving…" : "Save outing"}</Button>
+        <Button onClick={save}
+                disabled={!view || built.error !== null || (!editing && clientKey === null) || saving}>
+          {saving ? "Saving…" : editing ? "Save changes" : "Save outing"}
+        </Button>
       </StepFooter>
     </div>
   );

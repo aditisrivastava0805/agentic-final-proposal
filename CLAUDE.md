@@ -363,6 +363,15 @@ Status is `PROVISIONAL` until the owner confirms.
 | 120 | OCR pairing (tilted photos) | From the first subtotal-type label down, summary labels and amounts are paired in order if the counts match. Above it, quantity lines (`^\d+\s+[A-Za-z]`, only near or below the first price, so addresses don't count) and prices likewise. Otherwise rows are matched; an amount-only row belongs to the unpriced label just above. Lone numbers and unpriced lines never become items | APPROVED |
 | 121 | Clearly tilted photos; unsure names | Before parsing, text boxes are straightened when they clearly tilt: the amount from how box height grows with width (slope ≥ 0.1, and at least 3 amounts), the direction from the price column's lean. Milder tilt is left to decision 120. **The 0.1 cutoff is based on one receipt (lone_star_noodle); re-check it when more tilted receipts are added.** A merchant name OCR was unsure of is used only when no confident line is above the address | APPROVED |
 | 122 | Misread summary lines | A one-word label of at most 6 characters, one edit (letter changed, added or dropped) from tip, tax or total, is that kind ("IiP" is tip), but only in the summary region: at or after the first subtotal-type line, or, with no subtotal, below the last quantity line. Among the items a one-word item like "Tap" stays an item. Flag `item_after_summary` (with the line number of the first one) when an `item` line comes after the first subtotal, tax, tip or total line; discounts and fees below the subtotal are normal and don't count. Either one alone catches the re-saved lone_star scan (`checks/lone_star_iip.json`) | APPROVED |
+| 123 | Edit an open outing (S-C) | `PUT /api/outings/<id>` takes the create body plus `base_revision`; members only (`require_member`). Same id, group and original Save `client_key`/`client_body`; title, date and every receipt replaced in one `BEGIN IMMEDIATE` transaction. Locked is 409 "This outing is part of a settle-up and can't be changed."; decision 52's triggers refuse it too (a trigger abort is mapped to the same 409). `GET /api/outings/<id>/edit` returns the body PUT takes, the revision and `locked`; the flow loads it like a sample, opens on review, and says "Save changes". The group can't change. The outing views are unchanged (existing tests pin them) | APPROVED |
+| 124 | Outing revisions | `outings.revision` (default 1, added on start to old databases), +1 per edit. A stale `base_revision` is 409 "Someone changed this outing. Review again." and writes nothing, unless the stored outing already equals the body (canonical JSON, sharer order ignored): then 200, no change, so a double-click or retry is harmless. The edit draft is kept in `sessionStorage` with `editing: {outingId, revision}` and is picked up only for that outing at that revision | APPROVED |
+| 125 | Approve checks revisions | The balances API returns `open_outing_revisions` ({id: revision}) with the preview; Approve sends it as optional `outing_revisions` (the frontend always does). Any mismatch is decision 79's 409 "Review again" and nothing is created or locked. Optional so phase-2 tests pass unchanged | APPROVED |
+| 126 | Soft delete | `outings.deleted_at` (nullable). `DELETE /api/outings/<id>` sets it; a repeat is 200, same state. Members only; locked is 409 (the outings UPDATE trigger refuses it too). A deleted outing leaves every list, balance, insight and count; reading or editing it is 404. A retried original Save with its `client_key` is 409 "This outing was deleted." and creates nothing. The detail page asks first, then the hub shows "Deleted <title>" | APPROVED |
+| 127 | Saved splits | Named sets of a group's members (`saved_splits` + `saved_split_members`, STRICT, `UNIQUE (group_id, name)`). Chips beside Everyone/Clear (decision 75) on every item and even split in step 4; a tap selects exactly those people. "Save these people" appears for 2+ selected that aren't everyone or an existing set; a "Saved splits" card lists them with Remove. Selection only, no money | APPROVED |
+| 128 | Saved split API | `GET/POST /api/groups/<id>/saved-splits`, `DELETE /api/saved-splits/<id>?group_id=`. Writes are members only; people must be members; 2+ people; name 1-40 characters. Same name and people again is 200 with the existing one; same name, other people is 409 "A saved split with this name already exists". A repeated DELETE is 200 (the query's group lets it check membership); another group's id is 404 | APPROVED |
+| 129 | Summary text in Python | `summary.py`: pure functions, names and cents in, text out; no money math (only sums of whole cents already produced) and `insights.dollars` for `$1,234.56`. Owner-checked texts in `tests/fixtures/groups/group_two_outings_summary.json`. The browser only copies | APPROVED |
+| 130 | Where the summary is | Group hub header while outings are open (`GET /api/groups/<id>/summary`: open outings with totals and payers, then the settle-up preview, the same combined event as decision 50) and the settle-up status page (`GET /api/settle-ups/<id>/summary`: each request from the runner's database, "(paid)" marks, "N of M paid", "Still waiting on $X"). Read-only. Seeded samples: hidden, and the API answers 409 | APPROVED |
+| 131 | Copying | `navigator.clipboard.writeText` in a secure context; otherwise (or if refused) a hidden textarea and `document.execCommand("copy")`, so it works over plain http on a LAN IP (like decision 72). Success: toast "Copied! Paste it in your group chat."; failure: the text in a read-only box to copy by hand. Tested with vitest | APPROVED |
 
 ## Milestones
 
@@ -395,10 +404,10 @@ One at a time, each with its own plan and approval.
 |---|---|---|
 | S1 | Mark as paid (built as S-A, decisions 106-112; it changes no balance, since settled outings are already out of balances) | `group_two_outings_paid.json`: 4 of 6 paid, then All square |
 | S3 | Option to charge gratuity on pre-discount prices | The sushi bill under both rules |
-| S4 | Edit and delete outings before settle-up, with clear locking after | Editing a locked outing is refused |
+| S4 | Edit and delete outings before settle-up, with clear locking after (built in S-C, decisions 123-126) | Editing a locked outing is refused |
 | S5 | Activity feed per group | Entry order and content |
-| S6 | Copy-to-group-chat summary | Text matches the split |
-| S7 | Saved default splits | Applying a saved split |
+| S6 | Copy-to-group-chat summary (built in S-C, decisions 129-131) | Text matches the split |
+| S7 | Saved default splits (built in S-C as named people sets, decisions 127, 128) | Applying a saved split |
 | S8 | Phone polish: every screen checked and tuned at 375px (item rows, long names, pinned Back/Next, touch targets), per `DESIGN.md`'s mobile-first rules | Screenshot walk-through at 375px with no horizontal scroll or clipped text |
 
 ### Phase 4: extra stretch
@@ -409,7 +418,7 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **none. X3 receipt scanning is done on `stretch/receipt-scan` (Apple Vision); the Ollama and Claude backends moved to "optional later" in docs/STRETCH.md.**
+Current milestone: **none. S-C everyday editing (edit and delete before settle-up, saved splits, copy-to-group-chat) is done on `stretch/editing`, awaiting the owner's review.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 

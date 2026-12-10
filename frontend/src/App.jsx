@@ -4,6 +4,7 @@ import { EmptyState } from "./components/States.jsx";
 import { ViewerProvider, ViewingAs } from "./components/Viewer.jsx";
 import GroupHub from "./pages/GroupHub.jsx";
 import Home from "./pages/Home.jsx";
+import EditOuting from "./pages/EditOuting.jsx";
 import NewOuting from "./pages/NewOuting.jsx";
 import OutingDetail from "./pages/OutingDetail.jsx";
 import SettleUp from "./pages/SettleUp.jsx";
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="/settle-ups/:id" element={<SettleUpStatus />} />
           <Route path="/outings/new" element={<NewOuting />} />
           <Route path="/outings/:id" element={<OutingDetail />} />
+          <Route path="/outings/:id/edit" element={<EditOuting />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

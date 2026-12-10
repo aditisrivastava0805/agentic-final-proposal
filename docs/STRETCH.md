@@ -31,13 +31,17 @@ Done on `stretch/receipt-scan` (not merged yet):
 
 - X3: receipt scanning with the free Apple Vision scanner (decisions 113-122). Scan receipt on add-outing step 2, read on the Mac with no key; the photo is never saved. Python turns printed text into cents and flags anything that doesn't add up, never correcting it. Accuracy against the owner's labels: all money right 8/8, silently wrong 0/8 (only the 2 test receipts measure accuracy).
 
+Done on `stretch/editing` (not merged yet):
+
+- S-C: everyday editing (decisions 123-131). Edit and soft-delete an outing before settle-up, with revisions so a stale edit or Approve is refused; saved splits (named people sets) as quick picks in step 4; copy-to-group-chat text from Python on the hub and the settle-up page, checked against the owner's `group_two_outings_summary` fixture.
+
 ## Optional later
 
 - **X3 backends: Ollama and Claude.** The scanner is already pluggable (decision 113): add `ollama` (local model, `RECEIPT_SCANNER=ollama` + `OLLAMA_MODEL`) and `claude` (`RECEIPT_SCANNER=claude` + `ANTHROPIC_API_KEY`, from the environment only), each recorded and scored with `scan_eval.py` against the same labels. An API key alone never sends a photo out.
 
 ## After the class (in this order)
 
-1. **S-C: everyday editing** — edit and delete before settle-up, saved default splits, copy-to-group-chat summary.
+1. ~~S-C: everyday editing~~ (done, above).
 2. **S-D: group life** — activity feed, phone polish.
 3. **Insights round 2** — kind payment stats once Mark as paid exists (never shaming ones).
 4. **S-E: crash harness** — every crash point × every payment, resume each, run against planted bugs, report which crash catches which bug.
