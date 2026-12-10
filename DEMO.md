@@ -126,6 +126,14 @@ check every line, because a scan is only a suggestion. If what was read doesn't 
 (a missed item, a misread amount, an item below the total), a warning says so; nothing
 is corrected for you. Then continue as usual. On other systems the button is hidden.
 
+### Saved splits
+
+On step 4, after tapping the six people on the fruit sake set (everyone but Drew),
+click **Save these people** under it and name it "Sake crew". From then on "Sake crew"
+sits next to **Everyone** and **Clear** under every item in this group, and one tap
+picks those six. **Saved splits** at the top of step 4 lists them with **Remove**. They only pick
+people; they never change an amount.
+
 ### An even split: Late-night tacos
 
 Click **See group balances** (or go back to the group) → **Add an outing**.
@@ -153,6 +161,12 @@ Go to **Sushi crew**. The hub has a header, then three tabs.
   most of her $31.16 sushi share, so she pays Alex **$7.16** once, instead of two
   payments going opposite ways.
 - **Settle up**, top right. Members only.
+- **Copy for group chat**. Click it and paste anywhere: the text lists both open
+  outings ("Sushi crew: 2 open outings, $167.66 in all") and the 6 payments below.
+  Python builds the text from the same numbers the hub shows; the browser only copies
+  it. Over plain http on a LAN address, where the modern clipboard is off, it falls
+  back to the older copy command, and if that fails too it shows the text to copy by
+  hand.
 
 **The tabs.** The tab is kept in the URL (`?tab=history`, `?tab=insights`), so
 refresh, Back/Forward and shared links keep it. The arrow keys move between tabs.
@@ -172,7 +186,28 @@ refresh, Back/Forward and shared links keep it. The arrow keys move between tabs
     receipt"), and **Sharing Is Caring** Emery and Finley ("shared 2 items with
     others").
 
----
+### Fix a mistake: edit or delete an outing
+
+Try this on a throwaway outing so the numbers above stay right: add "Coffee" to Sushi
+crew (Alex paid $10.00, split evenly by Alex and Blair).
+
+1. Open it. Under the header are **Delete** and **Edit** (members only, open outings
+   only).
+2. **Edit** opens the add-outing flow on **Review your changes**. Change the total to
+   $12.00 on step 2, come back, and click **Save changes**: "Changes saved!" and the
+   hub's balances move with it.
+3. **Two friends at once.** Open Edit in two tabs, save in one, then save in the other.
+   The second says **Someone changed this outing** and offers **Load the latest**: each
+   edit names the revision it started from, so nobody silently overwrites anyone.
+   Saving the very same change twice (a double-click) is harmless.
+4. **Delete** asks first ("It leaves the group's balances"), then goes back to the hub
+   with "Deleted Coffee". The row is kept but hidden, so a late retry of its original
+   Save can't bring it back.
+
+Once an outing is approved into a settle-up, Edit and Delete disappear, and the API
+and the database both refuse a change (409). If someone edits an outing while you're
+on the Approve screen, Approve says **"The outings changed since you opened this
+screen. Review again."** instead of locking in amounts you never saw.
 
 ## 5. Settle up
 
@@ -229,6 +264,10 @@ follows `tests/fixtures/groups/group_two_outings_paid.json`:
 $21.22** and **Finley pays Alex $17.99** still listed. The status page shows **✓ Paid**
 and "Marked paid by Blair" on each paid row, and "4 of 6 paid" at the top. **Undo**
 on a paid row takes it back (either side can undo).
+
+   **Copy for group chat** on the status page copies "Sushi crew settle-up: 4 of 6
+   paid", the six requests with "(paid)" beside the paid ones, and "Still waiting on
+   $39.21." The amounts are the ones the sender actually sent.
 
 4. As **Drew**, then **Finley**, click **Mark paid** on your own row. The last one
    turns the card into **"All square"**, "Everyone's paid up.", with the confetti. It
@@ -385,8 +424,8 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 ## 8. Running the tests
 
 ```
-.venv/bin/python -m pytest -q          # 421 tests, about 30 seconds
-cd frontend && npm install && npm test # 180 tests (needs Node)
+.venv/bin/python -m pytest -q          # 449 tests, about 30 seconds
+cd frontend && npm install && npm test # 193 tests (needs Node)
 ```
 
 The money is checked against hand-worked fixtures, never against the code's own
@@ -400,6 +439,7 @@ output:
 | `tests/fixtures/greedy_loses.json` | a case where the obvious greedy method needs 4 payments and the engine finds 3 |
 | `tests/fixtures/groups/group_two_outings.json` | sushi + tacos together: the balances, the 6 netted payments, "instead of 8" |
 | `tests/fixtures/groups/group_two_outings_paid.json` | that settle-up with 4 of 6 marked paid: who marked which, who's still open, the hub's words, then "All square" |
+| `tests/fixtures/groups/group_two_outings_summary.json` | the copy-to-group-chat texts: the hub's, and the settle-up's at 4 of 6 paid and all paid |
 | `tests/fixtures/groups/roommates_history.json` | the Roommates seed itself, plus every insight and award in section 6 |
 
 The tests that matter most:

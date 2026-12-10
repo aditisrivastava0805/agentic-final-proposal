@@ -120,11 +120,30 @@ CREATE TABLE IF NOT EXISTS payment_marks (
     marked_at    TEXT NOT NULL,
     PRIMARY KEY (settle_up_id, position)
 ) STRICT;
+
+-- S-C (decisions 127, 128): a named set of a group's members, offered as a
+-- quick pick in add-outing step 4. Selection only: no money is stored. The
+-- name is unique in its group, so saving the same set twice keeps one row.
+CREATE TABLE IF NOT EXISTS saved_splits (
+    id         INTEGER PRIMARY KEY,
+    group_id   INTEGER NOT NULL REFERENCES groups(id),
+    name       TEXT NOT NULL,
+    created_by INTEGER NOT NULL REFERENCES people(id),
+    created_at TEXT NOT NULL,
+    UNIQUE (group_id, name)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS saved_split_members (
+    saved_split_id INTEGER NOT NULL REFERENCES saved_splits(id),
+    person_id      INTEGER NOT NULL REFERENCES people(id),
+    PRIMARY KEY (saved_split_id, person_id)
+) STRICT;
 """
 
 # Decision 52: a locked outing's rows can't change, whatever code path tries.
 # For each table, the SQL that finds the outing a row belongs to ({r} is OLD
-# or NEW). There is no edit endpoint yet (S4); one added later inherits this.
+# or NEW). S-C's edit and delete go through these too: a locked outing can't
+# be replaced or soft-deleted, whatever the app code checks first.
 OUTING_OF_ROW = {
     "outings": "{r}.id",
     "receipts": "{r}.outing_id",
@@ -209,12 +228,22 @@ def init_db(path, reset=False):
 
 
 def add_missing_columns(conn):
-    """An app.db made before X1 has no settle_ups.seeded; add it, so an
-    existing data folder keeps working without --reset."""
+    """Columns added after an app.db may have been made (X1's settle_ups.seeded,
+    S-C's outings.revision and outings.deleted_at), so an existing data folder
+    keeps working without --reset."""
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(settle_ups)")}
     if "seeded" not in columns:
         conn.execute("ALTER TABLE settle_ups ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0"
                      " CHECK (seeded IN (0, 1))")
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(outings)")}
+    if "revision" not in columns:
+        # Decision 124: +1 on every edit, so a stale edit or Approve is noticed.
+        conn.execute("ALTER TABLE outings ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"
+                     " CHECK (revision >= 1)")
+    if "deleted_at" not in columns:
+        # Decision 126: soft delete. The row stays, so its Save client_key
+        # still names it and a late retry can't re-create the outing.
+        conn.execute("ALTER TABLE outings ADD COLUMN deleted_at TEXT")
 
 
 def seed(conn):
@@ -278,7 +307,8 @@ def list_groups(conn):
     rows = conn.execute(
         "SELECT g.id, g.name,"
         " (SELECT COUNT(*) FROM memberships m WHERE m.group_id = g.id) AS member_count,"
-        " (SELECT COUNT(*) FROM outings o WHERE o.group_id = g.id) AS outing_count"
+        " (SELECT COUNT(*) FROM outings o WHERE o.group_id = g.id AND o.deleted_at IS NULL)"
+        " AS outing_count"
         " FROM groups g ORDER BY g.name, g.id"
     ).fetchall()
     return [dict(row) for row in rows]
@@ -297,7 +327,7 @@ def unsettled_outing_ids(conn, group_id):
     is approved into a settle-up, not when sending finishes, so the hub's
     preview is always what the next Settle up would send."""
     rows = conn.execute(
-        "SELECT id FROM outings WHERE group_id = ?"
+        "SELECT id FROM outings WHERE group_id = ? AND deleted_at IS NULL"
         " AND id NOT IN (SELECT outing_id FROM settle_up_outings)"
         " ORDER BY date IS NULL, date, id",
         (group_id,),
@@ -307,7 +337,8 @@ def unsettled_outing_ids(conn, group_id):
 
 def group_outing_ids(conn, group_id):
     rows = conn.execute(
-        "SELECT id FROM outings WHERE group_id = ? ORDER BY date IS NULL, date, id",
+        "SELECT id FROM outings WHERE group_id = ? AND deleted_at IS NULL"
+        " ORDER BY date IS NULL, date, id",
         (group_id,),
     ).fetchall()
     return [row["id"] for row in rows]
@@ -316,11 +347,11 @@ def group_outing_ids(conn, group_id):
 # --- outings ------------------------------------------------------------------
 
 def outing_for_key(conn, client_key):
-    """(outing id, canonical body) saved under client_key, or None."""
+    """(outing id, canonical body, deleted?) saved under client_key, or None."""
     row = conn.execute(
-        "SELECT id, client_body FROM outings WHERE client_key = ?", (client_key,)
+        "SELECT id, client_body, deleted_at FROM outings WHERE client_key = ?", (client_key,)
     ).fetchone()
-    return (row["id"], row["client_body"]) if row else None
+    return (row["id"], row["client_body"], row["deleted_at"] is not None) if row else None
 
 
 def insert_outing(conn, group_id, outing, client_key, client_body, created_at=None):
@@ -336,7 +367,12 @@ def insert_outing(conn, group_id, outing, client_key, client_body, created_at=No
         (group_id, outing["title"], outing["date"], created_at or now(), client_key,
          client_body),
     ).lastrowid
-    for position, receipt in enumerate(outing["receipts"]):
+    insert_receipts(conn, outing_id, outing["receipts"])
+    return outing_id
+
+
+def insert_receipts(conn, outing_id, receipts):
+    for position, receipt in enumerate(receipts):
         itemized = receipt["kind"] == "itemized"
         receipt_id = conn.execute(
             "INSERT INTO receipts (outing_id, position, label, payer_id, kind,"
@@ -365,13 +401,43 @@ def insert_outing(conn, group_id, outing, client_key, client_body, created_at=No
                 "INSERT INTO item_sharers (item_id, person_id) VALUES (?, ?)",
                 [(item_id, pid) for pid in item["shared_by"]],
             )
-    return outing_id
+
+
+def replace_outing(conn, outing_id, outing):
+    """S-C (decision 123): an edit. Same id, group and Save client_key; title,
+    date and every receipt replaced, revision + 1. Call inside a transaction.
+    The lock triggers abort this for an outing in a settle-up."""
+    receipts = "SELECT id FROM receipts WHERE outing_id = ?"
+    items = f"SELECT id FROM items WHERE receipt_id IN ({receipts})"
+    conn.execute(f"DELETE FROM item_sharers WHERE item_id IN ({items})", (outing_id,))
+    conn.execute(f"DELETE FROM items WHERE receipt_id IN ({receipts})", (outing_id,))
+    conn.execute(f"DELETE FROM even_sharers WHERE receipt_id IN ({receipts})", (outing_id,))
+    conn.execute("DELETE FROM receipts WHERE outing_id = ?", (outing_id,))
+    conn.execute("UPDATE outings SET title = ?, date = ?, revision = revision + 1 WHERE id = ?",
+                 (outing["title"], outing["date"], outing_id))
+    insert_receipts(conn, outing_id, outing["receipts"])
+
+
+def delete_outing(conn, outing_id):
+    """S-C (decision 126): soft delete. Call inside a transaction. Idempotent:
+    the first deletion time stays. The lock trigger aborts it for an outing in
+    a settle-up."""
+    conn.execute("UPDATE outings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+                 (now(), outing_id))
+
+
+def outing_row(conn, outing_id):
+    """The outings row itself, deleted or not, or None."""
+    row = conn.execute("SELECT * FROM outings WHERE id = ?", (outing_id,)).fetchone()
+    return dict(row) if row else None
 
 
 def load_outing(conn, outing_id):
-    """An outing as stored, in the app's shape (person ids), or None."""
+    """An outing as stored, in the app's shape (person ids), or None (also
+    for a deleted one)."""
     row = conn.execute(
-        "SELECT id, group_id, title, date, created_at FROM outings WHERE id = ?", (outing_id,)
+        "SELECT id, group_id, title, date, created_at, revision FROM outings"
+        " WHERE id = ? AND deleted_at IS NULL", (outing_id,)
     ).fetchone()
     if row is None:
         return None
@@ -545,3 +611,45 @@ def mark_completed(conn, settle_up_id):
     """Call inside a transaction. Idempotent: the first completion time stays."""
     conn.execute("UPDATE settle_ups SET completed_at = ? WHERE id = ? AND completed_at IS NULL",
                  (now(), settle_up_id))
+
+
+# --- saved splits (S-C) ---------------------------------------------------------
+
+def saved_splits(conn, group_id):
+    """A group's saved people sets, by name: [{id, name, person_ids}]."""
+    rows = conn.execute("SELECT id, name FROM saved_splits WHERE group_id = ? ORDER BY name, id",
+                        (group_id,)).fetchall()
+    return [{"id": r["id"], "name": r["name"],
+             "person_ids": sharer_ids(
+                 conn, "SELECT person_id FROM saved_split_members WHERE saved_split_id = ?",
+                 r["id"])}
+            for r in rows]
+
+
+def saved_split(conn, saved_split_id):
+    row = conn.execute("SELECT * FROM saved_splits WHERE id = ?", (saved_split_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def saved_split_named(conn, group_id, name):
+    """{id, name, person_ids} or None."""
+    return next((s for s in saved_splits(conn, group_id) if s["name"] == name), None)
+
+
+def insert_saved_split(conn, group_id, name, person_ids, created_by):
+    """Call inside a transaction."""
+    saved_split_id = conn.execute(
+        "INSERT INTO saved_splits (group_id, name, created_by, created_at) VALUES (?, ?, ?, ?)",
+        (group_id, name, created_by, now()),
+    ).lastrowid
+    conn.executemany(
+        "INSERT INTO saved_split_members (saved_split_id, person_id) VALUES (?, ?)",
+        [(saved_split_id, pid) for pid in person_ids],
+    )
+    return saved_split_id
+
+
+def delete_saved_split(conn, saved_split_id):
+    """Call inside a transaction. Idempotent."""
+    conn.execute("DELETE FROM saved_split_members WHERE saved_split_id = ?", (saved_split_id,))
+    conn.execute("DELETE FROM saved_splits WHERE id = ?", (saved_split_id,))

@@ -91,7 +91,12 @@ export default function SettleUp() {
   const count = b.payments.length;
   const approve = async () => {
     if (sending.current) return;
-    const body = { outing_ids: open.map((o) => o.id) };
+    // Decision 125: the revision of each outing this preview was computed from,
+    // so an edit made since then is refused ("Review again") instead of locked in.
+    const revisions = b.open_outing_revisions;
+    const body = revisions
+      ? { outing_ids: Object.keys(revisions).map(Number), outing_revisions: revisions }
+      : { outing_ids: open.map((o) => o.id) };
     if (crashOn !== null) body.crash_on_step = crashOn;
     // Same body, same key: a retry after a lost answer finds the first settle-up.
     const next = keyForBody(keyed.current, body);

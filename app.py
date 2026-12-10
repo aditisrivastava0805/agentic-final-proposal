@@ -19,6 +19,7 @@ import json
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -34,6 +35,7 @@ import scanners
 import settleup
 import split
 import store
+import summary
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "tests" / "fixtures"   # decision 64: samples are the hand-checked fixtures
@@ -43,6 +45,8 @@ MAX_MEMBERS = split.MAX_PEOPLE           # a group settles up as one event (deci
 
 OUTING_KEYS = {"title", "receipts"}
 OUTING_OPTIONAL = {"date", "client_key"}
+EDIT_OPTIONAL = {"date", "base_revision"}   # S-C: an edit, PUT /api/outings/<id>
+LOCKED = "This outing is part of a settle-up and can't be changed."
 ITEMIZED_KEYS = {"label", "payer_id", "kind", "items", "tax_cents", "tip_cents"}
 EVEN_KEYS = {"label", "payer_id", "kind", "total_cents", "split_evenly_among"}
 RECEIPT_OPTIONAL = {"printed_total_cents"}
@@ -196,6 +200,15 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
     @app.errorhandler(ApiError)
     def api_error(error):
         return jsonify(error=error.message), error.status
+
+    @app.errorhandler(sqlite3.IntegrityError)
+    def integrity_error(error):
+        """Decision 52's triggers are the last line: if an edit or delete of a
+        locked outing ever got past the app's own check, the database refuses
+        it and the whole transaction is rolled back."""
+        if str(error) == "outing is locked":
+            return jsonify(error=LOCKED), 409
+        raise error
 
     @app.errorhandler(404)
     def not_found(_error):
@@ -361,6 +374,10 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         # refused, like the service does for a reused token (decision 3).
         with store.transaction(conn):
             existing = client_key and store.outing_for_key(conn, client_key)
+            if existing and existing[2]:
+                # Decision 126: a late retry of the Save that made a since-deleted
+                # outing must not bring it back.
+                raise ApiError("This outing was deleted.", 409)
             if existing and existing[1] != client_body:
                 raise ApiError("This client_key was already used for a different outing", 422)
             if existing:
@@ -373,6 +390,151 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
     @app.get("/api/outings/<int:outing_id>")
     def get_outing(outing_id):
         return jsonify(saved_outing_view(db(), outing_id))
+
+    @app.get("/api/outings/<int:outing_id>/edit")
+    def outing_for_edit(outing_id):
+        """S-C: an outing as the body PUT takes (person ids), with the revision
+        the edit must name. The add-outing flow loads it like a sample."""
+        conn = db()
+        outing = require_outing(conn, outing_id)
+        locked = store.settle_up_of_outing(conn, outing_id) is not None
+        receipts = []
+        for r in outing["receipts"]:
+            r = {k: v for k, v in r.items() if k != "id"}
+            receipts.append(r)
+        body = {"title": outing["title"], "receipts": receipts}
+        if outing["date"]:
+            body["date"] = outing["date"]
+        return jsonify({"id": outing_id, "group_id": outing["group_id"],
+                        "revision": outing["revision"], "locked": locked, "body": body})
+
+    @app.put("/api/outings/<int:outing_id>")
+    def edit_outing(outing_id):
+        """S-C (decisions 123, 124): replace an open outing's title, date and
+        receipts. base_revision is the revision the editor loaded. A stale one
+        is refused, unless the outing already is exactly this body: then it is
+        a repeat of an edit that went through (a double-click, a retry), and
+        nothing changes."""
+        conn = db()
+        body = json_body()
+        check_keys(body, OUTING_KEYS | {"base_revision"}, EDIT_OPTIONAL, "outing")
+        if not is_id(body["base_revision"]):
+            raise ApiError("base_revision must be a positive integer")
+        current = require_outing(conn, outing_id)
+        group_id = current["group_id"]
+        outing, _names = checked_outing(
+            conn, group_id, {k: v for k, v in body.items() if k != "base_revision"})
+        require_member(conn, group_id)
+        with store.transaction(conn):
+            current = require_outing(conn, outing_id)   # again, under the write lock
+            if store.settle_up_of_outing(conn, outing_id):
+                raise ApiError(LOCKED, 409)
+            if outing_content(current) != outing_content(outing):
+                if current["revision"] != body["base_revision"]:
+                    raise ApiError("Someone changed this outing. Review again.", 409)
+                store.replace_outing(conn, outing_id, outing)
+        return jsonify(saved_outing_view(conn, outing_id))
+
+    @app.delete("/api/outings/<int:outing_id>")
+    def delete_outing(outing_id):
+        """S-C (decision 126): soft delete an open outing. The URL names the end
+        state, so a repeat finds it already deleted and answers the same."""
+        conn = db()
+        row = store.outing_row(conn, outing_id)
+        if row is None:
+            raise ApiError("No such outing", 404)
+        require_member(conn, row["group_id"])
+        with store.transaction(conn):
+            if store.settle_up_of_outing(conn, outing_id):
+                raise ApiError(LOCKED, 409)
+            store.delete_outing(conn, outing_id)
+        return jsonify({"id": outing_id, "group_id": row["group_id"], "deleted": True})
+
+    # --- saved splits (S-C) --------------------------------------------------
+
+    @app.get("/api/groups/<int:group_id>/saved-splits")
+    def list_saved_splits(group_id):
+        conn = db()
+        require_group(conn, group_id)
+        return jsonify(store.saved_splits(conn, group_id))
+
+    @app.post("/api/groups/<int:group_id>/saved-splits")
+    def create_saved_split(group_id):
+        """Decisions 127, 128: a named set of members. Saving the same name with
+        the same people again returns the one already saved (200), so a
+        double-click makes one; the same name with other people is refused."""
+        conn = db()
+        body = json_body()
+        check_keys(body, {"name", "person_ids"}, set(), "saved split")
+        name = text(body["name"], "name")
+        if len(name) > 40:
+            raise ApiError("Keep the name to 40 characters or fewer")
+        ids = sorted(person_ids(conn, body["person_ids"], "person_ids"))
+        if len(ids) < 2:
+            raise ApiError("A saved split needs at least 2 people")
+        viewer = require_member(conn, group_id)
+        members = {m["id"] for m in store.group_members(conn, group_id)}
+        if set(ids) - members:
+            raise ApiError("Everyone in a saved split must be in this group")
+        with store.transaction(conn):
+            existing = store.saved_split_named(conn, group_id, name)
+            if existing and existing["person_ids"] != ids:
+                raise ApiError("A saved split with this name already exists", 409)
+            status = 200 if existing else 201
+            if not existing:
+                store.insert_saved_split(conn, group_id, name, ids, viewer)
+        return jsonify(store.saved_split_named(conn, group_id, name)), status
+
+    @app.delete("/api/saved-splits/<int:saved_split_id>")
+    def delete_saved_split(saved_split_id):
+        """The browser names the group in the query (?group_id=), so a repeat,
+        which finds nothing left, can still check membership and answer the
+        same (200). A saved split of another group is 404."""
+        conn = db()
+        asked = request.args.get("group_id", type=int)
+        row = store.saved_split(conn, saved_split_id)
+        group_id = row["group_id"] if row else asked
+        if group_id is None or (asked is not None and asked != group_id):
+            raise ApiError("No such saved split", 404)
+        require_member(conn, group_id)
+        with store.transaction(conn):
+            store.delete_saved_split(conn, saved_split_id)
+        return jsonify({"id": saved_split_id, "deleted": True})
+
+    # --- copy-to-group-chat summaries (S-C) ----------------------------------
+
+    @app.get("/api/groups/<int:group_id>/summary")
+    def group_summary(group_id):
+        """Decision 130: the open outings and the settle-up preview as text.
+        Every amount is one split.py already produced (the hub's own view)."""
+        conn = db()
+        view = group_balances(conn, group_id)
+        names = {p["id"]: p["name"] for p in store.list_people(conn)}
+        outings = []
+        for outing_id in store.unsettled_outing_ids(conn, group_id):
+            outing = store.load_outing(conn, outing_id)
+            o = outing_view(outing, names, draft_receipt_ids(outing))
+            outings.append({"title": o["title"], "total_cents": o["total_cents"],
+                            "payers": sorted({r["payer"]["name"] for r in o["receipts"]})})
+        payments = [(p["payer"]["name"], p["payee"]["name"], p["amount_cents"])
+                    for p in view["payments"]]
+        return jsonify({"text": summary.hub_text(view["group"]["name"], outings, payments)})
+
+    @app.get("/api/settle-ups/<int:settle_up_id>/summary")
+    def settle_up_summary_text(settle_up_id):
+        """Decision 130: a settle-up's requests and which are marked paid. The
+        amounts are the runner's own steps (what was actually sent)."""
+        conn = db()
+        row, _running, steps = refreshed(conn, require_settle_up(conn, settle_up_id))
+        if row["seeded"]:
+            raise ApiError("Sample settle-ups were never sent, so there's nothing to share.", 409)
+        group = store.get_group(conn, row["group_id"])
+        payments = [(s["payer"], s["payee"], s["amount_cents"])
+                    for s in sorted(steps, key=lambda s: s["position"])]
+        marks = store.payment_marks(conn, settle_up_id)
+        paid = [s["position"] in marks for s in sorted(steps, key=lambda s: s["position"])]
+        return jsonify({"text": summary.settle_up_text(
+            group["name"], payments, paid, sending=row["completed_at"] is None)})
 
     @app.post("/api/receipt-total")
     def receipt_total():
@@ -438,12 +600,20 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         """
         conn = db()
         body = json_body()
-        check_keys(body, {"client_key", "outing_ids"}, {"crash_on_step"}, "settle-up")
+        check_keys(body, {"client_key", "outing_ids"}, {"crash_on_step", "outing_revisions"},
+                   "settle-up")
         client_key = text(body["client_key"], "client_key")
         outing_ids = body["outing_ids"]
         if not isinstance(outing_ids, list) or not all(is_id(i) for i in outing_ids) \
                 or len(set(outing_ids)) != len(outing_ids):
             raise ApiError("outing_ids must be a list of different outing ids")
+        # Decision 125: the revision of each outing the Approve screen showed.
+        revisions = body.get("outing_revisions")
+        if revisions is not None and not (
+                isinstance(revisions, dict)
+                and sorted(revisions) == sorted(str(i) for i in outing_ids)
+                and all(is_id(v) for v in revisions.values())):
+            raise ApiError("outing_revisions must give a revision for each of outing_ids")
         crash = body.get("crash_on_step")
         if crash is not None:
             if not demo:
@@ -484,7 +654,9 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             open_ids = store.unsettled_outing_ids(conn, group_id)
             if not open_ids:
                 raise ApiError("Nothing to settle: this group has no open outings")
-            if sorted(outing_ids) != sorted(open_ids):
+            if sorted(outing_ids) != sorted(open_ids) or (revisions is not None and any(
+                    store.outing_row(conn, i)["revision"] != revisions[str(i)]
+                    for i in open_ids)):
                 raise ApiError("The outings changed since you opened this screen."
                                " Review again.", 409)
             names = {p["id"]: p["name"] for p in store.list_people(conn)}
@@ -608,6 +780,31 @@ def require_settle_up(conn, settle_up_id):
     if row is None:
         raise ApiError("No such settle-up", 404)
     return row
+
+
+def require_outing(conn, outing_id):
+    """A saved, not deleted outing in the app's shape, or 404."""
+    outing = store.load_outing(conn, outing_id)
+    if outing is None:
+        raise ApiError("No such outing", 404)
+    return outing
+
+
+def outing_content(outing):
+    """What an outing says, ids and order of sharers aside: two equal results
+    mean an edit would change nothing (decision 124)."""
+    keep = ("label", "payer_id", "kind", "printed_total_cents", "total_cents", "tax_cents",
+            "tip_cents")
+    receipts = []
+    for r in outing["receipts"]:
+        out = {k: r[k] for k in keep if k in r}
+        if r["kind"] == "even":
+            out["split_evenly_among"] = sorted(r["split_evenly_among"])
+        else:
+            out["items"] = [{"name": i["name"], "price_cents": i["price_cents"],
+                             "shared_by": sorted(i["shared_by"])} for i in r["items"]]
+        receipts.append(out)
+    return canonical({"title": outing["title"], "date": outing["date"], "receipts": receipts})
 
 
 def require_group(conn, group_id):
@@ -806,6 +1003,10 @@ def group_balances(conn, group_id):
                       "payee": {"id": ids[payee], "name": payee}, "amount_cents": amount}
                      for payer, payee, amount in payments],
         "payments_if_settled_separately_count": separately,
+        # Decision 125: Approve sends these back, so an outing edited after the
+        # preview was shown is noticed. Read with the preview, from the same outings.
+        "open_outing_revisions": {str(i): store.outing_row(conn, i)["revision"]
+                                  for i in outing_ids},
     }
 
 

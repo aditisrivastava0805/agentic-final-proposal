@@ -151,6 +151,19 @@ export function fromApiReceipt(api) {
   return receipt;
 }
 
+/** S-C: a saved outing (GET /api/outings/<id>/edit) as a draft to edit. The
+ *  draft remembers which outing and revision it came from (decision 124). */
+export function draftFromSaved(saved) {
+  return {
+    groupId: saved.group_id,
+    title: saved.body.title,
+    date: saved.body.date ?? "",
+    receipts: saved.body.receipts.map(fromApiReceipt),
+    current: 0,
+    editing: { outingId: saved.id, revision: saved.revision },
+  };
+}
+
 // --- a scanned receipt (X3) --------------------------------------------------
 
 const DEFAULT_LABEL = "Receipt"; // what the API says when it found no name
