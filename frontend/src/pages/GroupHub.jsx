@@ -279,7 +279,7 @@ function NothingOpen({ b, viewerId, celebration, onChanged }) {
             <li key={`${p.settle_up_id}-${p.position}`} className="line payment-line">
               <Avatar name={p.payer.name} />
               <span className="line-name">
-                <Link to={`/settle-ups/${p.settle_up_id}`}>{paymentWords(p, viewerId)}</Link>
+                <Link className="tap-link" to={`/settle-ups/${p.settle_up_id}`}>{paymentWords(p, viewerId)}</Link>
               </span>
               <Money cents={p.amount_cents} />
               <MarkPaid settleUpId={p.settle_up_id} payment={p} viewerId={viewerId}

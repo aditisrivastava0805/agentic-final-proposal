@@ -7,7 +7,7 @@ The look and feel for the bill splitter app. Every page follows this file, and e
 Warm and playful, like a social app: friendly people-first screens, rounded shapes, soft color, small moments of delight. Money still has to read clearly and calmly; playful never means hard to trust.
 
 - Light mode only.
-- Laptop-first for now: the demo runs on a laptop, so design and check at laptop/desktop width (content max width 720px, centered). Every page must stay usable on a phone: no broken layout, no horizontal scroll, nothing clipped. Phone-specific polish (designing for a phone held at a restaurant table first) is stretch goal S8, after the demo (CLAUDE.md decision 74).
+- Laptop and phone: design at laptop/desktop width (content max width 720px, centered) and make every page work on a phone held at a restaurant table: no horizontal scroll, nothing clipped, 44px tap targets, the main action within thumb reach (pinned to the bottom on narrow screens). S-D did this (CLAUDE.md decisions 138-141).
 
 ## Color
 
@@ -78,4 +78,5 @@ Short, warm and plain. Talk about people, not transactions.
 - Use only the variables in `tokens.css`. No new colors, fonts, shadows or radii without asking.
 - Reuse the components above; don't create a second style for the same thing.
 - Every page needs its empty, loading and error state.
-- Check each screen at laptop width (1280px), and at 375px for no broken layout or horizontal scroll. Full phone polish waits for S8.
+- Check each screen at laptop width (1280px) and at 375px: run `npm run check:phone` in `frontend/` (horizontal scroll, clipping, tap targets, pinned actions) and look through its screenshots.
+- A link that is a line's main text (not a word in a sentence) gets `.tap-link`, so it's 44px tall to tap.

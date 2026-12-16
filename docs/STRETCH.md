@@ -35,9 +35,10 @@ Done on `stretch/editing` (not merged yet):
 
 - S-C: everyday editing (decisions 123-131). Edit and soft-delete an outing before settle-up, with revisions so a stale edit or Approve is refused; saved splits (named people sets) as quick picks in step 4; copy-to-group-chat text from Python on the hub and the settle-up page, checked against the owner's `group_two_outings_summary` fixture.
 
-In progress on `stretch/group-life`:
+Done on `stretch/group-life` (not merged yet):
 
-- S-D part 1: activity feed (decisions 132-137). An append-only `activity` table written in the same transaction as each change, only when something changed; the hub's Activity tab; sample lines for Roommates. Checked against the owner's `group_activity.json` (14 actions, 9 lines). Part 2, phone polish (planned decisions 138-141), is next.
+- S-D part 1: activity feed (decisions 132-137). An append-only `activity` table written in the same transaction as each change, only when something changed; the hub's Activity tab; sample lines for Roommates. Checked against the owner's `group_activity.json` (14 actions, 9 lines).
+- S-D part 2: phone polish (decisions 138-141, which did S8). `npm run check:phone` walks every page at 375px and 1280px in the installed Chrome; 44px tap targets everywhere, the four hub tabs fit a phone, Approve and Resume pinned under the thumb, and Take a photo / Choose a photo on a phone. Known gap: the inbox links don't open from a phone (the service listens only on the Mac).
 
 ## Optional later
 
@@ -47,7 +48,7 @@ In progress on `stretch/group-life`:
 ## After the class (in this order)
 
 1. ~~S-C: everyday editing~~ (done, above).
-2. **S-D: group life** — activity feed, phone polish.
+2. ~~S-D: group life~~ (done, above).
 3. **Insights round 2** — kind payment stats once Mark as paid exists (never shaming ones).
 4. **S-E: crash harness** — every crash point × every payment, resume each, run against planted bugs, report which crash catches which bug.
 5. **X2: Firebase login, last** — replaces Viewing as and `X-Viewer-Id`; emulator locally, server-side token checks, no credentials in the repo.

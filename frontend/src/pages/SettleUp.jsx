@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, useApi } from "../api.js";
 import Avatar from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
+import { StepFooter } from "../components/StepHeader.jsx";
 import Card from "../components/Card.jsx";
 import Money from "../components/Money.jsx";
 import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
@@ -119,7 +120,8 @@ export default function SettleUp() {
   const stale = submitError?.startsWith("The outings changed");
 
   return (
-    <div className="stack">
+    // .flow leaves room for the pinned Approve bar on a phone (decision 140).
+    <div className="stack flow">
       {back}
       <header className="stack-tight">
         <p className="muted small">{g.name}</p>
@@ -187,9 +189,12 @@ export default function SettleUp() {
       {submitError && (
         <ErrorMessage message={submitError} onRetry={stale ? reloadAll : undefined} />
       )}
-      <Button onClick={approve} disabled={submitting}>
-        {submitting ? "Approving…" : count === 0 ? "Approve" : "Approve and send"}
-      </Button>
+      {/* Decision 140: pinned to the bottom on a phone, within thumb reach. */}
+      <StepFooter>
+        <Button onClick={approve} disabled={submitting}>
+          {submitting ? "Approving…" : count === 0 ? "Approve" : "Approve and send"}
+        </Button>
+      </StepFooter>
     </div>
   );
 }

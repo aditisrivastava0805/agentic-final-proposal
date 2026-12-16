@@ -68,7 +68,7 @@ function ActivityLine({ entry }) {
         ? <Avatar name={entry.actor.name} />
         : <span className="activity-icon" aria-hidden="true">🤝</span>}
       <span className="line-name stack-tight activity-text">
-        {to ? <Link to={to}>{entry.text}</Link> : <span>{entry.text}</span>}
+        {to ? <Link className="tap-link" to={to}>{entry.text}</Link> : <span>{entry.text}</span>}
         <span className="muted small">
           {activityTime(entry.created_at)}
           {entry.seeded && <> <span className="badge badge-settled">sample</span></>}

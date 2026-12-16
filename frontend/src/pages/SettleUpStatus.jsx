@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, useApi } from "../api.js";
 import Avatar from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
+import { StepFooter } from "../components/StepHeader.jsx";
 import Card from "../components/Card.jsx";
 import Celebration, { useCelebration } from "../components/Celebration.jsx";
 import MarkPaid from "../components/MarkPaid.jsx";
@@ -86,8 +87,10 @@ export default function SettleUpStatus() {
   };
   const delivered = view.payments.filter((p) => p.status === "delivered").length;
 
+  const canResume = view.state === "interrupted" && member === true;
   return (
-    <div className="stack">
+    // .flow leaves room for the pinned Resume bar on a phone (decision 140).
+    <div className={canResume ? "stack flow" : "stack"}>
       {back}
       {celebration === "burst" && <Celebration onDone={celebrationDone} />}
       <header className="stack-tight">
@@ -114,8 +117,11 @@ export default function SettleUpStatus() {
         <Card className="stack-tight">
           <p>{view.message}</p>
           {resumeError && <ErrorMessage message={resumeError} />}
-          {member === true && (
-            <Button onClick={resume} disabled={resuming}>{resuming ? "Resuming…" : "Resume"}</Button>
+          {canResume && (
+            // Decision 140: pinned to the bottom on a phone, within thumb reach.
+            <StepFooter>
+              <Button onClick={resume} disabled={resuming}>{resuming ? "Resuming…" : "Resume"}</Button>
+            </StepFooter>
           )}
           {member === false && <p className="muted small" role="note">{NOT_MEMBER_NOTE}</p>}
         </Card>
@@ -133,7 +139,7 @@ export default function SettleUpStatus() {
                   <span className="line-name balance-who">
                     <span>{paymentWords(p, viewerId)}</span>
                     {p.request_id !== null && view.inbox_url && (
-                      <a className="small" href={view.inbox_url} target="_blank" rel="noreferrer">
+                      <a className="small tap-link" href={view.inbox_url} target="_blank" rel="noreferrer">
                         Request #{p.request_id} in the inbox ↗
                       </a>
                     )}

@@ -15,10 +15,22 @@ const WHERE = { vision: "Read on this Mac. The photo isn't saved." };
 
 const IDLE = { status: "idle" };
 
+/** A phone or tablet (decision 141): the main pointer is a finger. Guarded,
+ *  so a browser without matchMedia gets the desktop button. */
+export function isTouchScreen(w = globalThis.window) {
+  try {
+    return Boolean(w?.matchMedia?.("(pointer: coarse)").matches);
+  } catch {
+    return false;
+  }
+}
+
 export default function ScanReceipt({ receipt, setReceipt, onScanned }) {
   const available = useApi("/scan");
   const [state, setState] = useState(IDLE); // idle | reading | error | replace | done
   const input = useRef(null);
+  const camera = useRef(null);
+  const [touch] = useState(isTouchScreen);
   const request = useRef(null);
   const latest = useRef(receipt); // what's typed when the scan comes back
   latest.current = receipt;
@@ -65,10 +77,27 @@ export default function ScanReceipt({ receipt, setReceipt, onScanned }) {
   return (
     <>
       <div className="stack-tight">
-        <Button variant="secondary" disabled={state.status === "reading"}
-                onClick={() => input.current.click()}>
-          Scan receipt
-        </Button>
+        {touch ? (
+          // Decision 141: on a phone, straight to the rear camera, or pick a
+          // photo already taken. Without `capture` the phone offers its library.
+          <div className="scan-choices">
+            <Button variant="secondary" disabled={state.status === "reading"}
+                    onClick={() => camera.current.click()}>
+              Take a photo
+            </Button>
+            <Button variant="secondary" disabled={state.status === "reading"}
+                    onClick={() => input.current.click()}>
+              Choose a photo
+            </Button>
+            <input ref={camera} type="file" accept={PHOTO_TYPES} capture="environment" hidden
+                   aria-label="Take a receipt photo" onChange={choose} />
+          </div>
+        ) : (
+          <Button variant="secondary" disabled={state.status === "reading"}
+                  onClick={() => input.current.click()}>
+            Scan receipt
+          </Button>
+        )}
         <input ref={input} type="file" accept={PHOTO_TYPES} hidden aria-label="Receipt photo"
                onChange={choose} />
         <p className="muted small">{WHERE[scanner]}</p>

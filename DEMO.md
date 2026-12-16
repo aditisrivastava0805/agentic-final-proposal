@@ -126,6 +126,24 @@ check every line, because a scan is only a suggestion. If what was read doesn't 
 (a missed item, a misread amount, an item below the total), a warning says so; nothing
 is corrected for you. Then continue as usual. On other systems the button is hidden.
 
+**On a phone** (see "Try it on a phone" below), the one button becomes two: **Take a
+photo** opens the rear camera straight away, and **Choose a photo** picks one you
+already took. The photo goes to the Mac running the app, is read there, and still isn't
+saved.
+
+### Try it on a phone
+
+Start the app with `--host 0.0.0.0` (`.venv/bin/python app.py --demo --host 0.0.0.0`)
+and open `http://<your Mac's LAN IP>:8000` on a phone on the same Wi-Fi. Every screen
+fits at phone width with no sideways scrolling, every button and link is at least 44px
+to tap, and the main action sits under your thumb: Back/Next in the add-outing flow,
+**Approve and send**, and **Resume** are pinned to the bottom of the screen, and **Mark
+paid** fills its row. On a phone the four hub tabs share the width.
+
+One thing doesn't work from a phone yet: the **inbox** links on the status page point at
+`127.0.0.1`, which on the phone means the phone itself, because the payment service only
+listens on the Mac. Open the inbox on the Mac instead.
+
 ### Saved splits
 
 On step 4, after tapping the six people on the fruit sake set (everyone but Drew),
@@ -448,8 +466,15 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 
 ```
 .venv/bin/python -m pytest -q          # 476 tests, about 30 seconds
-cd frontend && npm install && npm test # 200 tests (needs Node)
+cd frontend && npm install && npm test # 205 tests (needs Node)
+npm run check:phone                    # still in frontend/: every page at phone and laptop width (needs Chrome)
 ```
+
+`check:phone` starts its own app on ports 8100/8101 with a throwaway data folder, walks
+every page at 375px (as a touch phone) and 1280px in your installed Google Chrome, and
+fails on sideways scrolling, anything cut off, a tab bar that doesn't fit, a tap target
+under 44px, Approve or Resume not pinned on a phone, or the wrong scan buttons. It
+saves a screenshot of each page in `data/screenshots/` to look through.
 
 The money is checked against hand-worked fixtures, never against the code's own
 output:
@@ -492,3 +517,5 @@ The tests that matter most:
 - **Viewing as isn't login.** Anyone can pick any name. The membership check stops
   honest mistakes, not someone pretending to be a member.
 - **Names are identities.** Two different people called Alex would be one person.
+- **The inbox links don't open from a phone.** The payment service listens only on the
+  Mac (`127.0.0.1`), so from a phone over Wi-Fi, open the inbox on the Mac.
