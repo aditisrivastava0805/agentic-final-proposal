@@ -42,6 +42,7 @@ In progress on `stretch/group-life`:
 ## Optional later
 
 - **X3 backends: Ollama and Claude.** The scanner is already pluggable (decision 113): add `ollama` (local model, `RECEIPT_SCANNER=ollama` + `OLLAMA_MODEL`) and `claude` (`RECEIPT_SCANNER=claude` + `ANTHROPIC_API_KEY`, from the environment only), each recorded and scored with `scan_eval.py` against the same labels. An API key alone never sends a photo out.
+- **Activity: highlight the viewer's lines.** The feed stays group-wide (decision 133; the owner chose no "Just me" filter). Optionally highlight lines that involve the viewer: they acted, they're the payer or payee of a mark, they were added, or they're on that outing's receipts. Display only; needs owner fixture lines for which entries count as involving whom.
 
 ## After the class (in this order)
 
