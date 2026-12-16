@@ -152,12 +152,12 @@ test("arrow keys, Home and End move focus and selection", async () => {
   expect(selected()).toBe("History");
   expect(document.activeElement).toBe(tab("History"));
   await key(tab("History"), "End");
-  expect(selected()).toBe("Insights");
-  await key(tab("Insights"), "ArrowRight");   // wraps
+  expect(selected()).toBe("Activity");
+  await key(tab("Activity"), "ArrowRight");   // wraps
   expect(selected()).toBe("Outings");
   await key(tab("Outings"), "ArrowLeft");     // wraps back
-  expect(selected()).toBe("Insights");
-  await key(tab("Insights"), "Home");
+  expect(selected()).toBe("Activity");
+  await key(tab("Activity"), "Home");
   expect(selected()).toBe("Outings");
   expect(document.activeElement).toBe(tab("Outings"));
 });
@@ -175,7 +175,7 @@ test("tabs and panels are wired for screen readers", async () => {
 });
 
 test("tab helpers", () => {
-  expect(HUB_TABS.map((t) => t.key)).toEqual(["outings", "history", "insights"]);
+  expect(HUB_TABS.map((t) => t.key)).toEqual(["outings", "history", "insights", "activity"]);
   expect(tabFromSearch(new URLSearchParams("tab=insights"))).toBe("insights");
   expect(tabFromSearch(new URLSearchParams(""))).toBe("outings");
   expect(tabFromSearch(new URLSearchParams("tab=nope"))).toBe("outings");

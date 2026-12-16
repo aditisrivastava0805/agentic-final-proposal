@@ -496,3 +496,11 @@ button, input { font: inherit; color: inherit; }
 .summary-text { font: var(--text-small); white-space: pre; overflow-x: auto; resize: none; width: 100%; }
 .saved-split-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .save-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+
+/* S-D: the hub's Activity tab (decision 136) */
+.activity-line { align-items: flex-start; }
+.activity-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px;
+}
+.activity-text { gap: var(--space-1); }

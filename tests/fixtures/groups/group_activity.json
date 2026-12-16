@@ -1,0 +1,31 @@
+{
+  "description": "Each real change writes one line; a retried Save, an identical edit, a second delete, a refused non-member Save, a double Approve and a repeated mark write nothing. 14 steps, 9 lines. Coffee is deleted before Approve, so the settle-up is group_two_outings' 6 payments (Drew -> Alex $21.22).",
+  "group": "Sushi crew",
+  "steps": [
+    {"as": "Casey",  "do": "add",    "outing": 0, "title": "Sushi night", "key": "k1", "status": 201},
+    {"as": "Casey",  "do": "add",    "outing": 0, "title": "Sushi night", "key": "k1", "status": 200},
+    {"as": "Alex",   "do": "add",    "outing": 1, "title": "Tacos", "key": "k2", "status": 201},
+    {"as": "Alex",   "do": "edit",   "target": "Tacos", "title": "Late-night tacos"},
+    {"as": "Alex",   "do": "edit",   "target": "Tacos", "title": "Late-night tacos"},
+    {"as": "Blair",  "do": "add",    "even": {"payer": "Blair", "total_cents": 1200, "among": ["Blair", "Drew"]}, "title": "Coffee", "key": "k3"},
+    {"as": "Blair",  "do": "delete", "target": "Coffee"},
+    {"as": "Blair",  "do": "delete", "target": "Coffee"},
+    {"as": "Harper", "do": "add",    "outing": 0, "title": "Nope", "key": "k4", "status": 403},
+    {"as": "Alex",   "do": "approve", "twice": true},
+    {"as": "Drew",   "do": "mark",   "payer": "Drew", "payee": "Alex"},
+    {"as": "Drew",   "do": "mark",   "payer": "Drew", "payee": "Alex"},
+    {"as": "Drew",   "do": "unmark", "payer": "Drew", "payee": "Alex"},
+    {"as": "Alex",   "do": "mark",   "payer": "Drew", "payee": "Alex"}
+  ],
+  "expected_feed_newest_first": [
+    "Alex marked $21.22 from Drew paid",
+    "Drew unmarked $21.22 to Alex",
+    "Drew marked $21.22 to Alex paid",
+    "Alex settled up (6 requests)",
+    "Blair deleted Coffee",
+    "Blair added Coffee",
+    "Alex edited Tacos (now Late-night tacos)",
+    "Alex added Tacos",
+    "Casey added Sushi night"
+  ]
+}

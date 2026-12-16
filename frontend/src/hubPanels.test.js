@@ -52,6 +52,11 @@ const RESPONSES = {
     outing_count: 2, total_spent_cents: 14500, people: [], average_tip: null,
     netting: { settle_ups: [], separate: 0, netted: 0, saved: 0 }, awards: [],
   },
+  // S-D: the Activity tab (decision 136).
+  "/api/groups/4/activity": [
+    { id: 1, kind: "outing_added", text: "Noor added Friendsgiving groceries", actor: NOOR,
+      created_at: "2026-11-28T20:00:00+00:00", seeded: true, outing_id: 9, settle_up_id: null },
+  ],
 };
 
 // Text found only in each panel.
@@ -59,6 +64,7 @@ const MARKER = {
   outings: "Friendsgiving groceries",
   history: "Requests sent",
   insights: "Group insights",
+  activity: "What's happened",
 };
 
 let root;
@@ -127,11 +133,22 @@ test("each tab shows only its own panel, even after all three were visited", asy
   expect(visiblePanels()).toEqual(["history"]);
   await click(tab("Insights"));
   expect(visiblePanels()).toEqual(["insights"]);
-  // All three are mounted now; going back must still hide the other two.
+  await click(tab("Activity"));
+  expect(visiblePanels()).toEqual(["activity"]);
+  // All four are mounted now; going back must still hide the other three.
   await click(tab("Outings"));
   expect(visiblePanels()).toEqual(["outings"]);
   await click(tab("History"));
   expect(visiblePanels()).toEqual(["history"]);
+  await click(tab("Activity"));
+  expect(visiblePanels()).toEqual(["activity"]);
+});
+
+test("?tab=activity on load shows only Activity", async () => {
+  await openHub("/groups/4?tab=activity");
+  expect(visiblePanels()).toEqual(["activity"]);
+  await click(tab("Insights"));
+  expect(visiblePanels()).toEqual(["insights"]);
 });
 
 test("?tab=history on load shows only History", async () => {

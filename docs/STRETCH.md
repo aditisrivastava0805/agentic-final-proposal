@@ -35,6 +35,10 @@ Done on `stretch/editing` (not merged yet):
 
 - S-C: everyday editing (decisions 123-131). Edit and soft-delete an outing before settle-up, with revisions so a stale edit or Approve is refused; saved splits (named people sets) as quick picks in step 4; copy-to-group-chat text from Python on the hub and the settle-up page, checked against the owner's `group_two_outings_summary` fixture.
 
+In progress on `stretch/group-life`:
+
+- S-D part 1: activity feed (decisions 132-137). An append-only `activity` table written in the same transaction as each change, only when something changed; the hub's Activity tab; sample lines for Roommates. Checked against the owner's `group_activity.json` (14 actions, 9 lines). Part 2, phone polish (planned decisions 138-141), is next.
+
 ## Optional later
 
 - **X3 backends: Ollama and Claude.** The scanner is already pluggable (decision 113): add `ollama` (local model, `RECEIPT_SCANNER=ollama` + `OLLAMA_MODEL`) and `claude` (`RECEIPT_SCANNER=claude` + `ANTHROPIC_API_KEY`, from the environment only), each recorded and scored with `scan_eval.py` against the same labels. An API key alone never sends a photo out.
