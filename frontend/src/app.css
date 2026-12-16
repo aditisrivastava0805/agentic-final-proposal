@@ -355,7 +355,7 @@ button, input { font: inherit; color: inherit; }
 }
 
 /* Everyone / Clear under each item in step 4 */
-.quick-pick { display: flex; gap: var(--space-2); }
+.quick-pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .quick-pick .btn-text { padding: 0 var(--space-2); }
 
 /* --- W2: "Viewing as", Home cards, group hub -------------------------------- */
@@ -490,3 +490,9 @@ button, input { font: inherit; color: inherit; }
 .tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 .tab-panel:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
 .tab-actions { display: flex; justify-content: flex-end; }
+
+/* S-C: copy-to-group-chat and saved splits */
+.copy-summary { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.summary-text { font: var(--text-small); white-space: pre; overflow-x: auto; resize: none; width: 100%; }
+.saved-split-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.save-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }

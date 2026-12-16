@@ -1,0 +1,25 @@
+{
+  "split": "dev",
+  "merchant": "Cedar Park Taqueria",
+  "items": [
+    {
+      "name": "3 Al Pastor Tacos",
+      "price_cents": 1050
+    },
+    {
+      "name": "1 Queso Fundido",
+      "price_cents": 900
+    },
+    {
+      "name": "2 Horchata",
+      "price_cents": 700
+    },
+    {
+      "name": "1 Elote",
+      "price_cents": 550
+    }
+  ],
+  "tax_cents": 264,
+  "tip_cents": 876,
+  "total_cents": 4340
+}

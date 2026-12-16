@@ -33,9 +33,13 @@ startup lines print the app address, the inbox address, and where the service lo
 
 Pick who you are ("Viewing as"), open a group, add an outing, and settle up:
 
-- **Add an outing** is a 5-step flow: group, receipt (typed, or one of the
+- **Add an outing** is a 5-step flow: group, receipt (typed, scanned, or one of the
   hand-checked sample receipts), a check against the printed total, who had what,
   then review and Save. The draft survives a page refresh.
+- **Scan a receipt** (macOS only): on the receipt step, **Scan receipt** reads a
+  photo with Apple Vision on your Mac, free and with no key, and fills in the items,
+  tax, tip and total. It warns when the numbers don't add up and never corrects them,
+  so check it over. The photo is never saved. On other systems the button is hidden.
 - **The group hub** shows everyone's balance across the group's open outings and the
   fewest payments that would settle them (for example "6 payments instead of 8").
 - **Settle up** locks those outings and sends each payment request through
@@ -81,6 +85,13 @@ is a demo picker, not a login.
 ```
 .venv/bin/python -m pytest                  # all Python tests: phase 1 core and the web app API
 .venv/bin/python -m pytest tests/test_split.py -v   # just the split engine, against the hand-checked fixtures
+```
+
+Scanning accuracy against hand-labeled receipts (`tests/fixtures/scans/receipts/`):
+
+```
+.venv/bin/python scan_eval.py            # counts per field, including "silently wrong"
+.venv/bin/python scan_eval.py --details  # which fields were wrong on each receipt
 ```
 
 The crash tests start the runner and the service as real subprocesses and kill them

@@ -18,9 +18,10 @@ import { isMember, NOT_MEMBER_NOTE } from "../../viewer.js";
 export default function StepGroup({ draft, setDraft, group, goTo }) {
   const navigate = useNavigate();
   const { viewerId } = useViewer();
+  const editing = draft.editing ?? null;
   // Decision 104: you can only add an outing to a group you're in.
-  const groups = useApi(viewerId === null ? null : `/people/${viewerId}/groups`);
-  const people = useApi("/people");
+  const groups = useApi(viewerId === null || editing ? null : `/people/${viewerId}/groups`);
+  const people = useApi(editing ? null : "/people");
   const [creating, setCreating] = useState(false);
   // Errors show after the first Next, then update as the fields change.
   const [tried, setTried] = useState(false);
@@ -42,8 +43,16 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
 
   return (
     <div className="stack flow">
-      <StepHeader step={1} title="Who's this outing with?" />
+      <StepHeader step={1} title={editing ? "The outing" : "Who's this outing with?"} />
 
+      {editing ? (
+        // S-C: an edited outing stays in its group.
+        <Card>
+          <h2 className="heading">{group.data?.name ?? "Loading the group…"}</h2>
+          <p className="muted small">An outing stays in the group it was added to.</p>
+          {errors.group && <p className="field-error">{errors.group}</p>}
+        </Card>
+      ) : (
       <Card>
         <h2 className="heading">Pick a group</h2>
         {groups.loading && <Loading label="Loading groups…" />}
@@ -73,8 +82,9 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
           <Button variant="text" onClick={() => setCreating(true)}>+ Create a group</Button>
         )}
       </Card>
+      )}
 
-      {draft.groupId !== null && (
+      {draft.groupId !== null && !editing && (
         <Members group={group} people={people} groupId={draft.groupId}
                  onInvited={() => { group.reload(); groups.reload(); }} />
       )}
@@ -88,7 +98,10 @@ export default function StepGroup({ draft, setDraft, group, goTo }) {
       </Card>
 
       <StepFooter>
-        <Button variant="secondary" onClick={() => { clearDraft(); navigate("/"); }}>Cancel</Button>
+        <Button variant="secondary" onClick={() => {
+          clearDraft();
+          navigate(editing ? `/outings/${editing.outingId}` : "/");
+        }}>Cancel</Button>
         <Button onClick={next}>Next</Button>
       </StepFooter>
     </div>

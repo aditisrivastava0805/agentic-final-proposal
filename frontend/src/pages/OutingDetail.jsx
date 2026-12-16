@@ -1,21 +1,27 @@
 // One saved outing: receipts, everyone's share, and what comes next.
+// S-C: a member can edit or delete it while it's open (decisions 123, 126).
 
 import { useCallback, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { useApi } from "../api.js";
+import { api, useApi } from "../api.js";
 import { AvatarStack } from "../components/Avatar.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
 import Money from "../components/Money.jsx";
 import { PersonBreakdown, ReceiptSummary } from "../components/OutingParts.jsx";
 import { EmptyState, ErrorMessage, Loading, Toast } from "../components/States.jsx";
+import { useViewer } from "../components/Viewer.jsx";
+import { isMember } from "../viewer.js";
 
 export default function OutingDetail() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const outing = useApi(`/outings/${encodeURIComponent(id)}`);
-  const [toast, setToast] = useState(location.state?.saved ? "Outing saved!" : null);
+  const { viewerId } = useViewer();
+  const saved = location.state?.saved;
+  const [toast, setToast] = useState(
+    saved === "changes" ? "Changes saved!" : saved ? "Outing saved!" : null);
   const dismiss = useCallback(() => {
     setToast(null);
     // Forget the "just saved" flag so a refresh doesn't show the toast again.
@@ -23,6 +29,9 @@ export default function OutingDetail() {
   }, [navigate, location.pathname]);
 
   const group = outing.data?.group;
+  // Only members see Edit and Delete (decision 104); the API checks again.
+  const members = useApi(group ? `/groups/${group.id}` : null);
+  const member = isMember(members.data?.members ?? [], viewerId);
   const back = group
     ? <Link className="back-link" to={`/groups/${group.id}`}>← {group.name}</Link>
     : <Link className="back-link" to="/">← Your groups</Link>;
@@ -59,6 +68,8 @@ export default function OutingDetail() {
           <Money cents={o.total_cents} className="display" />
         </div>
       </header>
+
+      {o.status === "open" && member && <EditOrDelete outing={o} />}
 
       <NextStep outing={o} />
 
@@ -112,5 +123,48 @@ function NextStep({ outing }) {
       </p>
       <Link className="btn btn-secondary" to={`/groups/${outing.group.id}`}>See group balances</Link>
     </Card>
+  );
+}
+
+/** S-C: Edit opens the add-outing flow on this outing; Delete asks first,
+ *  then soft-deletes it (decision 126) and goes back to the group. */
+function EditOrDelete({ outing }) {
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/outings/${outing.id}`, { method: "DELETE" });
+      navigate(`/groups/${outing.group.id}`, { state: { deleted: outing.title } });
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  if (asking) {
+    return (
+      <Card className="needs">
+        <h2 className="heading">Delete {outing.title}?</h2>
+        <p>It leaves the group's balances. Nothing was sent for it, so nobody is notified.</p>
+        {error && <ErrorMessage message={error} />}
+        <div className="actions">
+          <Button variant="text" onClick={() => setAsking(false)} disabled={busy}>Keep it</Button>
+          <Button variant="secondary" onClick={remove} disabled={busy}>
+            {busy ? "Deleting…" : "Delete outing"}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <div className="actions">
+      <Button variant="text" onClick={() => setAsking(true)}>Delete</Button>
+      <Button variant="secondary" onClick={() => navigate(`/outings/${outing.id}/edit`)}>Edit</Button>
+    </div>
   );
 }

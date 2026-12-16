@@ -1,17 +1,21 @@
 // Step 4: tap who had each item. Each person's share so far comes from the preview API,
 // and only once every item has someone (decision 67).
+// S-C (decisions 127, 128): the group's saved splits sit next to Everyone and
+// Clear; a tap selects exactly those people. Selection only, no money.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../api.js";
+import { api, useApi } from "../../api.js";
 import { filledItems, tryApiOuting, unassignedItems } from "../../draft.js";
 import { parseDollars } from "../../money.js";
 import Avatar from "../../components/Avatar.jsx";
 import Button from "../../components/Button.jsx";
 import Card from "../../components/Card.jsx";
 import Money from "../../components/Money.jsx";
+import { TextInput } from "../../components/Field.jsx";
 import { PeoplePicker } from "../../components/PersonChip.jsx";
 import StepHeader, { StepFooter } from "../../components/StepHeader.jsx";
 import { ErrorMessage, Loading } from "../../components/States.jsx";
+import { matchesSet, splitWorthSaving } from "../../savedSplits.js";
 
 const DEBOUNCE_MS = 300;
 
@@ -19,6 +23,8 @@ export default function StepWhoHad({ draft, receipt, setReceipt, group, goTo }) 
   const members = group.data?.members ?? [];
   const waiting = unassignedItems(receipt);
   const [tried, setTried] = useState(false);
+  const saved = useApi(`/groups/${draft.groupId}/saved-splits`);
+  const picks = { members, saved: saved.data ?? [], onSaved: saved.reload, groupId: draft.groupId };
 
   const setSharers = (rowId, sharedBy) => setReceipt((r) => ({
     items: r.items.map((item) => (item.rowId === rowId ? { ...item, sharedBy } : item)),
@@ -34,6 +40,7 @@ export default function StepWhoHad({ draft, receipt, setReceipt, group, goTo }) 
       <StepHeader step={4} title="Who had what?" subtitle="Tap everyone who shared each one." />
       {group.error && <ErrorMessage message={group.error} onRetry={group.reload} />}
       {group.loading && !group.data && <Loading />}
+      <SavedSplits saved={saved} groupId={draft.groupId} />
 
       {receipt.kind === "even" ? (
         <Card className={waiting.length && tried ? "needs" : ""}>
@@ -43,8 +50,8 @@ export default function StepWhoHad({ draft, receipt, setReceipt, group, goTo }) 
           </div>
           <PeoplePicker people={members} selected={receipt.evenAmong} label="Who's splitting it?"
                         onChange={(evenAmong) => setReceipt(() => ({ evenAmong }))} />
-          <EveryoneOrClear members={members} selected={receipt.evenAmong}
-                           onChange={(evenAmong) => setReceipt(() => ({ evenAmong }))} />
+          <QuickPicks {...picks} selected={receipt.evenAmong}
+                      onChange={(evenAmong) => setReceipt(() => ({ evenAmong }))} />
         </Card>
       ) : (
         filledItems(receipt).map((item) => (
@@ -56,8 +63,8 @@ export default function StepWhoHad({ draft, receipt, setReceipt, group, goTo }) 
             </div>
             <PeoplePicker people={members} selected={item.sharedBy} label={`Who had ${item.name}?`}
                           onChange={(ids) => setSharers(item.rowId, ids)} />
-            <EveryoneOrClear members={members} selected={item.sharedBy}
-                             onChange={(ids) => setSharers(item.rowId, ids)} />
+            <QuickPicks {...picks} selected={item.sharedBy}
+                        onChange={(ids) => setSharers(item.rowId, ids)} />
             {item.sharedBy.length === 0 && tried && <p className="field-error">Who had this?</p>}
           </Card>
         ))
@@ -73,18 +80,101 @@ export default function StepWhoHad({ draft, receipt, setReceipt, group, goTo }) 
   );
 }
 
-/** Shortcuts for shared plates: tap everyone in the group at once, or start over. */
-function EveryoneOrClear({ members, selected, onChange }) {
+/** Shortcuts for shared plates: everyone, nobody, or one of the group's saved
+ *  splits; and "Save these people" when the selection is a new set. */
+function QuickPicks({ members, saved, onSaved, groupId, selected, onChange }) {
   const all = members.length > 0 && members.every((m) => selected.includes(m.id));
+  const memberIds = members.map((m) => m.id);
+  const [naming, setNaming] = useState(false);
+  const worth = splitWorthSaving(selected, memberIds, saved);
   return (
-    <div className="quick-pick">
-      <Button variant="text" disabled={all} onClick={() => onChange(members.map((m) => m.id))}>
-        Everyone
-      </Button>
-      <Button variant="text" disabled={selected.length === 0} onClick={() => onChange([])}>
-        Clear
-      </Button>
+    <>
+      <div className="quick-pick">
+        <Button variant="text" disabled={all} onClick={() => onChange(memberIds)}>
+          Everyone
+        </Button>
+        <Button variant="text" disabled={selected.length === 0} onClick={() => onChange([])}>
+          Clear
+        </Button>
+        {saved.map((s) => (
+          <Button key={s.id} variant="text" disabled={matchesSet(selected, s.person_ids)}
+                  onClick={() => onChange(s.person_ids.filter((id) => memberIds.includes(id)))}>
+            {s.name}
+          </Button>
+        ))}
+        {worth && !naming && (
+          <Button variant="text" onClick={() => setNaming(true)}>Save these people</Button>
+        )}
+      </div>
+      {naming && worth && (
+        <SaveSplit groupId={groupId} personIds={selected}
+                   onDone={() => { setNaming(false); onSaved(); }} onCancel={() => setNaming(false)} />
+      )}
+    </>
+  );
+}
+
+function SaveSplit({ groupId, personIds, onDone, onCancel }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async () => {
+    if (name.trim() === "") return setError("Give it a name, like \"Sake crew\"");
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/groups/${groupId}/saved-splits`,
+                { method: "POST", body: { name: name.trim(), person_ids: personIds } });
+      onDone();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="save-split">
+      <TextInput label="Name these people" value={name} onChange={setName} placeholder="Sake crew"
+                 error={error} autoFocus />
+      <Button variant="text" onClick={onCancel} disabled={busy}>Never mind</Button>
+      <Button variant="secondary" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
     </div>
+  );
+}
+
+/** The group's saved splits, with a way to remove one. Hidden when there are none. */
+function SavedSplits({ saved, groupId }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  if (saved.error) return <ErrorMessage message={saved.error} onRetry={saved.reload} />;
+  if (!saved.data || saved.data.length === 0) return null;
+  const remove = async (s) => {
+    setBusy(s.id);
+    setError(null);
+    try {
+      await api(`/saved-splits/${s.id}?group_id=${groupId}`, { method: "DELETE" });
+      saved.reload();
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(null);
+  };
+  return (
+    <Card>
+      <h2 className="heading">Saved splits</h2>
+      <p className="muted small">Tap one under any item to pick those people.</p>
+      <ul className="lines">
+        {saved.data.map((s) => (
+          <li key={s.id} className="line">
+            <span className="line-name">{s.name}</span>
+            <Button variant="text" onClick={() => remove(s)} disabled={busy === s.id}
+                    aria-label={`Remove saved split ${s.name}`}>
+              {busy === s.id ? "Removing…" : "Remove"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error && <ErrorMessage message={error} />}
+    </Card>
   );
 }
 

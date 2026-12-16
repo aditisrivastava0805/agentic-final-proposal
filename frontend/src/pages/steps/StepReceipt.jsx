@@ -1,4 +1,5 @@
-// Step 2: type the receipt, or import a sample (one of the hand-checked fixtures).
+// Step 2: type the receipt, scan a photo of it (X3), or import a sample (one of
+// the hand-checked fixtures).
 
 import { useState } from "react";
 import { api, useApi } from "../../api.js";
@@ -7,6 +8,7 @@ import Button from "../../components/Button.jsx";
 import Card from "../../components/Card.jsx";
 import { TextInput } from "../../components/Field.jsx";
 import MoneyInput from "../../components/MoneyInput.jsx";
+import ScanReceipt from "../../components/ScanReceipt.jsx";
 import { PeoplePicker } from "../../components/PersonChip.jsx";
 import StepHeader, { StepFooter } from "../../components/StepHeader.jsx";
 import { ErrorMessage, Loading } from "../../components/States.jsx";
@@ -41,6 +43,8 @@ export default function StepReceipt({ draft, setDraft, receipt, setReceipt, grou
       <StepHeader step={2} title="Add the receipt"
                   subtitle={many ? `Receipt ${draft.current + 1} of ${draft.receipts.length}` : null} />
 
+      <ScanReceipt receipt={receipt} setReceipt={setReceipt}
+                   onScanned={() => { setTried(false); setImported(null); }} />
       <SampleImport groupId={draft.groupId} onImport={importSample} />
       {imported && <p className="check check-ok" role="status">{imported}</p>}
 

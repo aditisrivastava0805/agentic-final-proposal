@@ -1,0 +1,57 @@
+{
+  "description": "Line 1's price reads 17.O0 (letter O): unreadable, so its price is left blank and both mismatch checks are off.",
+  "reply": {
+    "merchant": "Diner",
+    "lines": [
+      {
+        "kind": "item",
+        "name": "1 French Toast",
+        "amount": "17.O0"
+      },
+      {
+        "kind": "item",
+        "name": "1 Migas",
+        "amount": "15.99"
+      },
+      {
+        "kind": "tax",
+        "name": "Sales and MB Sales Tax",
+        "amount": "2.47"
+      },
+      {
+        "kind": "tip",
+        "name": "Tip",
+        "amount": "5.84"
+      },
+      {
+        "kind": "total",
+        "name": "Total",
+        "amount": "38.29"
+      }
+    ]
+  },
+  "expected": {
+    "draft": {
+      "label": "Diner",
+      "items": [
+        {
+          "name": "1 French Toast",
+          "price_cents": null
+        },
+        {
+          "name": "1 Migas",
+          "price_cents": 1599
+        }
+      ],
+      "tax_cents": 247,
+      "tip_cents": 584,
+      "printed_total_cents": 3829
+    },
+    "flags": [
+      {
+        "code": "bad_amount",
+        "line": 1
+      }
+    ]
+  }
+}

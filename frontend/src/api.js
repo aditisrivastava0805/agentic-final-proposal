@@ -14,14 +14,17 @@ export function requestHeaders(hasBody, viewerId = readViewerId()) {
   return headers;
 }
 
-export async function api(path, { method = "GET", body, signal } = {}) {
+/** body is sent as JSON; file (a File) is sent as is. */
+export async function api(path, { method = "GET", body, file, signal } = {}) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       signal,
-      headers: requestHeaders(body !== undefined),
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: file
+        ? { ...requestHeaders(false), "Content-Type": file.type || "application/octet-stream" }
+        : requestHeaders(body !== undefined),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;

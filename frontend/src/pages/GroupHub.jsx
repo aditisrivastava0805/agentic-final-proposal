@@ -5,7 +5,7 @@
 // Every amount comes from the API; this page only formats and orders them.
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../api.js";
 import Avatar, { AvatarStack } from "../components/Avatar.jsx";
 import BalanceBadge from "../components/BalanceBadge.jsx";
@@ -15,7 +15,8 @@ import Card from "../components/Card.jsx";
 import InsightsPanel from "../components/InsightsPanel.jsx";
 import MarkPaid from "../components/MarkPaid.jsx";
 import Money from "../components/Money.jsx";
-import { EmptyState, ErrorMessage, Loading } from "../components/States.jsx";
+import { EmptyState, ErrorMessage, Loading, Toast } from "../components/States.jsx";
+import CopySummary from "../components/CopySummary.jsx";
 import Tabs, { TabPanel } from "../components/Tabs.jsx";
 import { NotMemberNote, useViewer } from "../components/Viewer.jsx";
 import { allSquareKey, justAllSquare, outingStatusBadge, paymentsWords } from "../settleup.js";
@@ -35,6 +36,9 @@ export default function GroupHub() {
   const group = useApi(`/groups/${encodeURIComponent(id)}`);
   const balances = useApi(`/groups/${encodeURIComponent(id)}/balances`);
   const back = <Link className="back-link" to="/">← Your groups</Link>;
+  // S-C: after deleting an outing, its detail page sends us here with its title.
+  const location = useLocation();
+  const [deleted, setDeleted] = useState(location.state?.deleted ?? null);
 
   // S-A: when a mark made on this page leaves nothing owed, the decision 94
   // confetti, once (remembered per tab like the settle-up celebration).
@@ -90,6 +94,10 @@ export default function GroupHub() {
       {!member && <NotMemberNote />}
       {b.unfinished_settle_up && <SettlingCard settleUp={b.unfinished_settle_up} member={member} />}
 
+      {deleted && <Toast message={`Deleted ${deleted}`} onDone={() => {
+        setDeleted(null);
+        navigate({ search: location.search }, { replace: true, state: null });
+      }} />}
       <Tabs tabs={HUB_TABS} selected={tab} onSelect={select} idBase="hub" label={`${g.name} sections`} />
       {panel("outings", (
         <OutingsTab g={g} b={b} viewerId={viewerId} member={member}
@@ -130,6 +138,8 @@ function HubHeader({ g, b, viewerId, member, onSettle }) {
             {b.unpaid_payments.length > 0 && (
               <p className="muted small">{paymentsWords(b.requests_sent_count, b.paid_count).title}</p>
             )}
+            {/* S-C (decision 130): the open outings and the preview, as text. */}
+            <CopySummary path={`/groups/${g.id}/summary`} />
           </>
         )}
       </div>

@@ -1,0 +1,56 @@
+{
+  "description": "Diner receipt with the Total line cut off: 1399 + 1599 = 2998 matches the subtotal, but there is no printed total.",
+  "reply": {
+    "merchant": "Diner",
+    "lines": [
+      {
+        "kind": "item",
+        "name": "1 French Toast",
+        "amount": "13.99"
+      },
+      {
+        "kind": "item",
+        "name": "1 Migas",
+        "amount": "15.99"
+      },
+      {
+        "kind": "subtotal",
+        "name": "Subtotal",
+        "amount": "29.98"
+      },
+      {
+        "kind": "tax",
+        "name": "Sales and MB Sales Tax",
+        "amount": "2.47"
+      },
+      {
+        "kind": "tip",
+        "name": "Tip",
+        "amount": "5.84"
+      }
+    ]
+  },
+  "expected": {
+    "draft": {
+      "label": "Diner",
+      "items": [
+        {
+          "name": "1 French Toast",
+          "price_cents": 1399
+        },
+        {
+          "name": "1 Migas",
+          "price_cents": 1599
+        }
+      ],
+      "tax_cents": 247,
+      "tip_cents": 584,
+      "printed_total_cents": null
+    },
+    "flags": [
+      {
+        "code": "missing_total"
+      }
+    ]
+  }
+}

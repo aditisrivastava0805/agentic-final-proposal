@@ -888,3 +888,145 @@ still fetches once. `frontend/dist` rebuilt; a second build gives the same file 
 so dist matches the source. No server, API, insights or mark-paid code changed.
 
 pytest 294 (unchanged), vitest 165 (was 163).
+
+## 2026-12-08: X3 checkpoint: scanning with Apple Vision (`6a28199`)
+
+**What was built.** Scan receipt on add-outing step 2. Apple Vision reads the photo on
+the Mac, `scan_parser.py` turns the text boxes into a reply, `scan.py` turns that into
+a draft with warnings, and the draft fills the normal editor. Nothing is saved, and the
+photo never touches disk.
+
+**Decisions the owner made** (113-120). The free local scanner is the default, with
+other backends opt-in. The owner added the tip words, the "Discount Total" rule, and
+the in-order pairing rules for tilted photos, and wrote all nine check fixtures.
+
+**Things found on the way.**
+- On the Yamas photo every summary amount sits beside the *next* label, so matching by
+  row gives wrong answers. Pairing in order when the counts match fixes it.
+- Items tilt too: $18.00 was nearer to "No Bread" than to "1 Greek omelette". The total
+  would still be right, so no flag could catch it; hence the same rule for items.
+- The quantity pattern also matches street addresses ("5308 Balcones Drive"), which broke
+  the count. Only lines near or below the first price count.
+- A form upload would have put big photos in a temporary file, so the photo is the raw
+  request body instead.
+
+The four real receipts add up with no flags, but the rules were built around them, so
+that is not an accuracy score.
+
+pytest 382 (was 294), vitest 179 (was 165).
+
+## 2026-12-08: X3 checkpoint: accuracy report (`4f8c0e7`)
+
+**What was built.** `scan_eval.py` scores the scanner against the owner's hand-written
+labels: four fake receipts (2 dev, 2 test; committed) and four real ones (private).
+Result: all money right on 8/8 and silently wrong 0/8. The only miss is one test
+receipt's merchant name, left alone because tuning on a test receipt would spoil the
+score. Six of the eight shaped the rules, so only the two test ones measure accuracy.
+
+**Two dev misses fixed, failing tests first** (decision 121).
+- lone_star_noodle: the first guess was the "-$3.65" format or the discount breaking the
+  item count. Printing the box positions showed otherwise: the photo tilts the opposite
+  way from Yamas, so every amount, even the total, sat above the word "Subtotal" and was
+  read as an item price. Clearly tilted boxes are now straightened first.
+- cedar_taqueria: the name was read correctly but with confidence 0.5, which the parser
+  skips as background clutter. It is now used when no confident line is above the address.
+
+The owner asked that the 0.1 tilt cutoff, based on one receipt, be re-checked later.
+
+**Things found on the way.**
+- The fake photos held GPS coordinates. Re-encoding to remove them changed what OCR read
+  on two photos, so the metadata bytes were blanked in place instead.
+- On a re-encoded lone_star copy OCR read "Tip" as "IiP", making the tip an item. The
+  total still added up; only the subtotal check flagged it. A recording is one reading,
+  and the same photo saved differently can scan differently.
+
+pytest 407 (was 382), vitest unchanged.
+
+## 2026-12-09: X3 checkpoint: misread summary labels (`6ae8e15`)
+
+**Why.** Re-saving the fake lone_star photo made OCR read "Tip" as "IiP", so the tip
+became an item. The total still added up, and only the subtotal check noticed: on a
+receipt with no printed subtotal, the money would have been silently wrong.
+
+**What was built** (decision 122, owner's design). A one-word label one letter from
+tip, tax or total is that kind. A new warning, `item_after_summary`, is raised when an
+item comes after the first subtotal, tax, tip or total line. Discounts and fees there
+are normal, so they don't count. Either fix alone catches the IiP scan. The fixture
+`checks/lone_star_iip.json` is that recording; it failed before the change.
+
+**Things found on the way.** None of the eight receipts raises the new warning. A
+one-word item like "Top" would now read as tip; the sums would usually flag it.
+Report unchanged: all money right 8/8, silently wrong 0/8.
+
+pytest 419 (was 407), vitest 180 (was 179).
+
+## 2026-12-09: X3 checkpoint: near-miss labels only in the summary (`c83a4d6`)
+
+**Why.** The owner tightened decision 122. Read anywhere, the near-miss rule would turn
+a one-word item such as "Tap" into a tip.
+
+**What changed.** The rule now applies only in the summary region: at or after the
+first subtotal-type line, or, with no subtotal, below the last quantity line. Two new
+tests failed first: "Tap" among the items stays an item while "IiP" below is still tip,
+with and without a subtotal. The IiP fixture still passes; report unchanged (all money
+right 8/8, silently wrong 0/8).
+
+pytest 421 (was 419), vitest 180 (unchanged).
+
+## 2026-12-09: X3 closed (`0567631`)
+
+**Decision.** The owner skipped the Ollama and Claude backends: X3 ships with the free
+Apple Vision scanner only. The two backends are listed under "Optional later" in
+docs/STRETCH.md; the scanner interface (decision 113) is ready for them.
+
+**Docs.** README and DEMO.md gained a short "Scan a receipt" step (macOS only, the
+photo is never saved, warnings never correct), README lists `scan_eval.py`, and DEMO.md's
+test counts were brought up to date (they still said 294 / 163). CLAUDE.md's Known
+limitations note that a receipt with neither a subtotal nor quantity lines gets no
+near-miss label matching, and that scanning needs macOS. STRETCH.md rule 1 now says to
+branch off `dev`.
+
+**X3 in total** (`6a28199` to here): Scan receipt on add-outing step 2, decisions
+113-122, all money right 8/8 and silently wrong 0/8 on the owner's labels.
+
+pytest 421 (was 294 before X3), vitest 180 (was 165 before X3).
+
+## 2026-12-10: S-C everyday editing (`208ba04`)
+
+**What was built.** Edit and delete an outing before settle-up, saved splits, and a
+copy-to-group-chat summary (S4, S7 and S6 together), decisions 123-131.
+
+- **Edit** reuses the add-outing flow: `GET /api/outings/<id>/edit` gives the body
+  `PUT` takes, and the flow opens on review with "Save changes". Each outing has a
+  revision; a stale edit is refused ("Someone changed this outing") unless it is an
+  exact repeat, which is a harmless no-op. That keeps the project's "a repeat never
+  makes a second effect" rule while stopping two friends from overwriting each other.
+- **Approve** now sends the revisions its preview came from, closing a gap editing
+  opened: an outing edited while the Approve screen is open is "Review again", never
+  locked in with amounts nobody saw.
+- **Delete** is soft (`deleted_at`): a repeat lands in the same state, and a late retry
+  of the outing's original Save can't re-create it. Locked outings are refused by the
+  API and, underneath, by decision 52's triggers.
+- **Saved splits** are named people sets per group, shown beside Everyone and Clear.
+- **Summary text** is built in Python (`summary.py`) and checked against the owner's
+  `group_two_outings_summary.json`; the browser only copies, with a fallback for plain
+  http on a LAN address.
+
+**Owner's decisions.** Soft delete over hard delete; saved splits as named people sets
+(not receipt templates); summaries on the group hub and the settle-up page; revision
+numbers to close the edit-vs-Approve race.
+
+**Changes from the plan.** The outing views don't carry the revision: two existing
+tests compare those views exactly, and tests must pass unchanged, so the revision
+comes from a new `/edit` endpoint and the balances view's `open_outing_revisions`.
+The `$` formatter is imported from `insights.py` rather than moved. The plan's three
+checkpoint commits became one, because the three parts share `app.py` and `store.py`.
+
+**Bugs.** None in the app. The first API smoke run got 400s from a shell quirk (zsh
+doesn't split an unquoted `$H` into separate header arguments); with the headers
+written out, every endpoint answered as the tests expect.
+
+**Not checked.** The new screens were built and pass their tests, but no one has
+clicked through them in a browser yet.
+
+pytest 449 (was 421), vitest 193 (was 180).

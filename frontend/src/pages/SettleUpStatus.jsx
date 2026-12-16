@@ -3,6 +3,7 @@
 // the runner on the same run database: the interrupted request is retried with
 // its stored token, so nobody is asked twice.
 
+import CopySummary from "../components/CopySummary.jsx";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, useApi } from "../api.js";
@@ -155,6 +156,11 @@ export default function SettleUpStatus() {
             })}
           </ul>
         </Card>
+      )}
+
+      {/* S-C (decision 130): who was asked and who has paid, as text. */}
+      {!view.seeded && view.payment_count > 0 && (
+        <CopySummary path={`/settle-ups/${view.id}/summary`} />
       )}
 
       {view.inbox_url && view.payment_count > 0 && (

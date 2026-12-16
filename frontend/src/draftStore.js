@@ -41,6 +41,9 @@ function looksLikeSaved(v) {
   if (!(d.groupId === null || isInt(d.groupId)) || !isText(d.title) || !isText(d.date)) return false;
   if (!Array.isArray(d.receipts) || d.receipts.length === 0 || !d.receipts.every(looksLikeReceipt)) return false;
   if (!isInt(d.current) || d.current < 0 || d.current >= d.receipts.length) return false;
+  const e = d.editing;
+  if (!(e === undefined || e === null
+        || (typeof e === "object" && isInt(e.outingId) && isInt(e.revision)))) return false;
   if (!isInt(v.step) || v.step < 1 || v.step > 5) return false;
   if (v.openedKey !== undefined && !isText(v.openedKey)) return false;
   const k = v.saveKey;
@@ -81,11 +84,19 @@ export function clearDraft(storage = defaultStorage()) {
   }
 }
 
-/** Whether a saved draft belongs to this visit of the flow. A refresh keeps the
+/** Whether a saved draft belongs to this visit of the flow. editing: the
+ *  {outingId, revision} being edited, or null for a new outing. A refresh keeps the
  *  router's location key, so it always does. Opening the flow again (a new key)
  *  picks it up unless a hub asked for a different group. */
-export function draftFits(saved, locationKey, hubGroupId) {
+export function draftFits(saved, locationKey, hubGroupId, editing = null) {
   if (saved === null) return false;
+  // S-C: an edit draft belongs only to that outing, at the revision it was
+  // loaded from; a new-outing visit never picks one up, nor the reverse.
+  const was = saved.draft.editing ?? null;
+  if (was !== null || editing !== null) {
+    return was !== null && editing !== null && was.outingId === editing.outingId
+      && was.revision === editing.revision;
+  }
   return saved.openedKey === locationKey || hubGroupId === null || saved.draft.groupId === hubGroupId;
 }
 
