@@ -138,6 +138,38 @@ CREATE TABLE IF NOT EXISTS saved_split_members (
     person_id      INTEGER NOT NULL REFERENCES people(id),
     PRIMARY KEY (saved_split_id, person_id)
 ) STRICT;
+
+-- S-D (decisions 132-134): the group's activity feed. A row is written in the
+-- same transaction as the change it describes, so the two commit together or
+-- not at all, and only when something actually changed (a repeat adds none).
+-- Facts are copied as they were at the time (the title then, the amount sent),
+-- so a later rename doesn't rewrite history. The text is built in activity.py.
+CREATE TABLE IF NOT EXISTS activity (
+    id           INTEGER PRIMARY KEY,   -- feed order = commit order
+    group_id     INTEGER NOT NULL REFERENCES groups(id),
+    actor_id     INTEGER REFERENCES people(id),  -- NULL only for seeded settle-ups
+    kind         TEXT NOT NULL CHECK (kind IN ('outing_added', 'outing_edited',
+                  'outing_deleted', 'settled_up', 'marked_paid', 'unmarked_paid',
+                  'member_added')),
+    outing_id    INTEGER REFERENCES outings(id),
+    settle_up_id INTEGER REFERENCES settle_ups(id),
+    title        TEXT,      -- the outing's title at the time
+    old_title    TEXT,      -- an edit that renamed: the title before
+    amount_cents INTEGER,   -- marks: the request's amount, copied from the runner step
+    count        INTEGER,   -- settle-ups: how many requests
+    payer_id     INTEGER REFERENCES people(id),
+    payee_id     INTEGER REFERENCES people(id),
+    person_id    INTEGER REFERENCES people(id),  -- member_added: who joined
+    seeded       INTEGER NOT NULL DEFAULT 0 CHECK (seeded IN (0, 1)),
+    created_at   TEXT NOT NULL,
+    CHECK (actor_id IS NOT NULL OR seeded = 1)
+) STRICT;
+
+-- A log is never rewritten: the database refuses any change to a written entry.
+CREATE TRIGGER IF NOT EXISTS activity_no_update BEFORE UPDATE ON activity
+    BEGIN SELECT RAISE(ABORT, 'activity is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS activity_no_delete BEFORE DELETE ON activity
+    BEGIN SELECT RAISE(ABORT, 'activity is append-only'); END;
 """
 
 # Decision 52: a locked outing's rows can't change, whatever code path tries.
@@ -283,10 +315,15 @@ def insert_group(conn, name, member_ids):
 
 
 def add_members(conn, group_id, person_ids):
-    conn.executemany(
-        "INSERT OR IGNORE INTO memberships (group_id, person_id) VALUES (?, ?)",
-        [(group_id, pid) for pid in person_ids],
-    )
+    """Returns the ids that weren't members yet (S-D: one feed entry each)."""
+    added = []
+    for pid in person_ids:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO memberships (group_id, person_id) VALUES (?, ?)",
+            (group_id, pid))
+        if cur.rowcount:
+            added.append(pid)
+    return added
 
 
 def get_group(conn, group_id):
@@ -421,9 +458,10 @@ def replace_outing(conn, outing_id, outing):
 def delete_outing(conn, outing_id):
     """S-C (decision 126): soft delete. Call inside a transaction. Idempotent:
     the first deletion time stays. The lock trigger aborts it for an outing in
-    a settle-up."""
-    conn.execute("UPDATE outings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
-                 (now(), outing_id))
+    a settle-up. Returns whether this call deleted it."""
+    cur = conn.execute("UPDATE outings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+                       (now(), outing_id))
+    return cur.rowcount > 0
 
 
 def outing_row(conn, outing_id):
@@ -593,18 +631,21 @@ def payment_marks(conn, settle_up_id):
 
 def mark_paid(conn, settle_up_id, position, person_id):
     """Call inside a transaction. Idempotent: if it's already marked, the first
-    marker and time stay (decision 107)."""
-    conn.execute(
+    marker and time stay (decision 107). Returns whether this call marked it."""
+    cur = conn.execute(
         "INSERT INTO payment_marks (settle_up_id, position, marked_by, marked_at)"
         " VALUES (?, ?, ?, ?) ON CONFLICT (settle_up_id, position) DO NOTHING",
         (settle_up_id, position, person_id, now()),
     )
+    return cur.rowcount > 0
 
 
 def unmark_paid(conn, settle_up_id, position):
-    """Call inside a transaction. Idempotent: unmarking an unmarked payment does nothing."""
-    conn.execute("DELETE FROM payment_marks WHERE settle_up_id = ? AND position = ?",
-                 (settle_up_id, position))
+    """Call inside a transaction. Idempotent: unmarking an unmarked payment does
+    nothing. Returns whether this call unmarked it."""
+    cur = conn.execute("DELETE FROM payment_marks WHERE settle_up_id = ? AND position = ?",
+                       (settle_up_id, position))
+    return cur.rowcount > 0
 
 
 def mark_completed(conn, settle_up_id):
@@ -653,3 +694,28 @@ def delete_saved_split(conn, saved_split_id):
     """Call inside a transaction. Idempotent."""
     conn.execute("DELETE FROM saved_split_members WHERE saved_split_id = ?", (saved_split_id,))
     conn.execute("DELETE FROM saved_splits WHERE id = ?", (saved_split_id,))
+
+
+# --- activity feed (S-D) ---------------------------------------------------------
+
+ACTIVITY_FACTS = ("outing_id", "settle_up_id", "title", "old_title", "amount_cents",
+                  "count", "payer_id", "payee_id", "person_id")
+
+
+def add_activity(conn, group_id, actor_id, kind, *, seeded=False, created_at=None, **facts):
+    """One feed entry (decision 132). Call inside the transaction that made the
+    change, and only when something changed (decision 134)."""
+    unknown = set(facts) - set(ACTIVITY_FACTS)
+    if unknown:
+        raise ValueError(f"unknown activity facts: {sorted(unknown)}")
+    columns = ["group_id", "actor_id", "kind", "seeded", "created_at", *facts]
+    values = [group_id, actor_id, kind, int(seeded), created_at or now(), *facts.values()]
+    conn.execute(f"INSERT INTO activity ({', '.join(columns)})"
+                 f" VALUES ({', '.join('?' * len(columns))})", values)
+
+
+def group_activity(conn, group_id):
+    """The group's feed, newest first (by id: the order the changes committed)."""
+    rows = conn.execute("SELECT * FROM activity WHERE group_id = ? ORDER BY id DESC",
+                        (group_id,))
+    return [dict(row) for row in rows]
