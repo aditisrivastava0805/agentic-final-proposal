@@ -52,3 +52,7 @@ Done on `stretch/group-life` (not merged yet):
 3. **Insights round 2** — kind payment stats once Mark as paid exists (never shaming ones).
 4. **S-E: crash harness** — every crash point × every payment, resume each, run against planted bugs, report which crash catches which bug.
 5. **X2: Firebase login, last** — replaces Viewing as and `X-Viewer-Id`; emulator locally, server-side token checks, no credentials in the repo.
+
+### P4: live demo
+
+- Serve the inbox through the Flask app as a read-only proxy to the local service, so it works from a phone and when deployed; the service keeps listening on 127.0.0.1 only. (Today the inbox links don't open from a phone: a known limitation in CLAUDE.md, left as is in S-D.)
