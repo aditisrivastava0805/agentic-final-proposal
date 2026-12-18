@@ -77,11 +77,11 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
    Branch rule); the owner opens PRs and merges on GitHub.
 9. **Design.** All UI follows `DESIGN.md` and uses only the variables in
    `frontend/src/tokens.css`. No new colors, fonts, shadows or radii without asking.
-   Every page needs its empty, loading and error states. The target is laptop and
-   desktop width, where the demo runs; pages must stay usable on a phone (no broken
-   layout, no horizontal scroll), but phone-specific polish waits until after the demo
-   (S8, decision 74). Where `DESIGN.md` says mobile-first or "check each screen at
-   375px", this rule wins until then.
+   Every page needs its empty, loading and error states. Every page works at laptop
+   width (1280px) and on a phone (375px): no horizontal scroll, nothing cut off, tap
+   targets at least 44x44, the main action within thumb reach (S-D, decisions
+   138-141, which did S8). Run `npm run check:phone` in `frontend/` before a commit
+   that changes the UI.
 10. **Protect the core.** Do not change the behavior of `split.py`, `runner.py` or
     `service.py` without asking first. Their existing tests must keep passing
     unchanged. The app calls them; it does not reimplement them.
@@ -314,7 +314,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 71 | Draft on refresh | Superseded by 89 | APPROVED |
 | 72 | Client key generation | `crypto.randomUUID()` when available; otherwise a v4 UUID built from `crypto.getRandomValues`, so Save works over plain http on a LAN IP (not a secure context). Tested with vitest | APPROVED |
 | 73 | After Save | Outing detail shows a "Next: settle up with the group" card, disabled and labeled "coming soon" until W2/W3 | APPROVED |
-| 74 | Target screen width | Laptop/desktop, where the demo runs. Phone width must stay usable; phone-specific polish is S8, after the demo | APPROVED |
+| 74 | Target screen width | Laptop/desktop, where the demo runs. Phone width must stay usable; phone-specific polish is S8, after the demo. **Superseded by 138-141** (S-D did S8): laptop and phone both | APPROVED |
 | 75 | Quick picks in step 4 | Each item (and an even split) has "Everyone" (selects every group member) and "Clear" | APPROVED |
 | 76 | Group fixtures | Live in `tests/fixtures/groups/`, since phase 1 tests and `/api/samples` read every `tests/fixtures/*.json` as one event | APPROVED |
 | 77 | "Viewing as" behavior | First visit asks "Who are you?"; the choice is kept in `localStorage` (guarded; a failed read asks again) and changed from the top bar. Home lists only the viewer's groups; group hub URLs open for anyone. Balances say "you" for the viewer, names for others | APPROVED |
@@ -345,7 +345,7 @@ Status is `PROVISIONAL` until the owner confirms.
 | 102 | Big Appetite display | Ranked by the exact average (Fraction) of a person's split.py share of each itemized receipt they ate from; the why shows total and count ("$105.54 across 5 itemized receipts"), so no money is rounded outside split.py | APPROVED |
 | 103 | Insights panel | The group hub's Insights tab (decision 105; was a collapsed card at the bottom); it fetches the first time the tab opens. Stat tiles (total spent, average tip, payments saved), each settle-up's saving, per-person spend, and award cards with the emoji on a `--color-accent` badge (fill only). An empty state with no outings; "Awards appear after 2 outings" with one | APPROVED |
 | 104 | Membership check on writes | The frontend sends the "Viewing as" person in an `X-Viewer-Id` header on every request. Every write on a group (save outing, invite, Approve, Resume; S4's edit and delete must use the same `require_member`) answers 403 "You're not in this group. Switch Viewing as to a member to make changes." to a non-member, and 403 "Pick who you are (Viewing as) first." with no or an unknown viewer; nothing is written. Creating a group needs a viewer who is one of its members (403 "Include yourself in the group."). Reads, preview and receipt-total stay open (decision 77). The hub, Approve and status pages hide Add outing, Settle up, Approve and Resume for non-members and show the note instead; add-outing step 1 lists only the viewer's groups. **A membership check, not authentication**: anyone can still pick anyone (X2 replaces it). Phase-2 test clients send Alex by default | APPROVED |
-| 105 | Group hub tabs | A header above the tabs: group name, member avatars, the viewer's balance line ("You owe $19.00 · 1 open outing") with the payment count ("6 payments settle everything (instead of 8)"), and Settle up for members (the not-a-member note otherwise); an unfinished settle-up's card sits under it. Tabs: **Outings** (default: Add an outing, open outings, the who-pays-whom preview and everyone's balance, then settled outings), **History** (past settle-ups, "sample" included), **Insights**. The tab is in the URL query (`?tab=history`, `?tab=insights`; none for Outings), each click pushes history so back/forward and refresh keep it; an unknown value means Outings. ARIA tabs with a roving tabIndex and ←/→/Home/End. A tab mounts on first visit and stays mounted (hidden), so Insights fetches once | APPROVED |
+| 105 | Group hub tabs | A header above the tabs: group name, member avatars, the viewer's balance line ("You owe $19.00 · 1 open outing") with the payment count ("6 payments settle everything (instead of 8)"), and Settle up for members (the not-a-member note otherwise); an unfinished settle-up's card sits under it. Tabs: **Outings** (default: Add an outing, open outings, the who-pays-whom preview and everyone's balance, then settled outings), **History** (past settle-ups, "sample" included), **Insights**, **Activity** (S-D, decision 136; added last, so End and arrow wrapping now land on Activity: the owner approved updating `hubTabs.test.js`'s four assertions for it, and `hubPanels.test.js` covers the fourth panel). The tab is in the URL query (`?tab=history`, `?tab=insights`, `?tab=activity`; none for Outings), each click pushes history so back/forward and refresh keep it; an unknown value means Outings. ARIA tabs with a roving tabIndex and ←/→/Home/End. A tab mounts on first visit and stays mounted (hidden), so Insights fetches once | APPROVED |
 | 106 | Mark as paid: storage (S-A) | A STRICT `payment_marks` table in `app.db`, keyed by (settle_up_id, position): a payment is one runner step. Current state only (`marked_by`, `marked_at`); unmarking deletes the row. `CREATE TABLE IF NOT EXISTS`, so an older app.db gains it on start; `--reset` wipes it. Nothing in the runner, service or split engine changes, and no balance changes: settled outings are already out of balances (decision 81) | APPROVED |
 | 107 | Mark as paid: idempotency | `PUT` / `DELETE /api/settle-ups/<id>/payments/<position>/paid`: the URL names the end state, so a repeat lands in the same state (200) with no client_key. A repeated mark keeps the first marker and time (`ON CONFLICT DO NOTHING`); the primary key allows one row per payment. Checks and write run under `BEGIN IMMEDIATE`; any refusal writes nothing. Both return the settle-up view | APPROVED |
 | 108 | Who can mark | `require_member` (decision 104), then only the payment's payer or payee (403 "Only Drew or Alex can mark this payment."); either side can undo. Only delivered requests (runner step COMPLETED; pending, sending and unconfirmed are 409 "Only delivered requests can be marked paid."; a delivered step can be marked while later steps are still unfinished); seeded samples are 409 "Sample settle-ups can't be marked paid." | APPROVED |
@@ -372,6 +372,16 @@ Status is `PROVISIONAL` until the owner confirms.
 | 129 | Summary text in Python | `summary.py`: pure functions, names and cents in, text out; no money math (only sums of whole cents already produced) and `insights.dollars` for `$1,234.56`. Owner-checked texts in `tests/fixtures/groups/group_two_outings_summary.json`. The browser only copies | APPROVED |
 | 130 | Where the summary is | Group hub header while outings are open (`GET /api/groups/<id>/summary`: open outings with totals and payers, then the settle-up preview, the same combined event as decision 50) and the settle-up status page (`GET /api/settle-ups/<id>/summary`: each request from the runner's database, "(paid)" marks, "N of M paid", "Still waiting on $X"). Read-only. Seeded samples: hidden, and the API answers 409 | APPROVED |
 | 131 | Copying | `navigator.clipboard.writeText` in a secure context; otherwise (or if refused) a hidden textarea and `document.execCommand("copy")`, so it works over plain http on a LAN IP (like decision 72). Success: toast "Copied! Paste it in your group chat."; failure: the text in a read-only box to copy by hand. Tested with vitest | APPROVED |
+| 132 | Activity storage (S-D) | A STRICT, append-only `activity` table in `app.db` (triggers refuse UPDATE and DELETE). Each entry is written in the same `BEGIN IMMEDIATE` transaction as the change it describes, so both commit or neither does. Facts are copied as they were (title at the time, the old title on a rename, the amount the runner sent, the request count), so a later rename doesn't rewrite history. `CREATE TABLE IF NOT EXISTS`; `--reset` wipes it; no backfill (earlier actions have no actor) | APPROVED |
+| 133 | What is an entry | Text from `activity.py` (pure, names not "you", `insights.dollars`): "Casey added Sushi night"; "Alex edited Tacos" / "Alex edited Tacos (now Late-night tacos)"; "Blair deleted Coffee"; "Alex settled up (6 requests)" / "(1 request)" / "(no requests needed)"; "Drew marked $21.22 to Alex paid" (payer) / "Alex marked $21.22 from Drew paid" (payee); "Drew unmarked $21.22 to Alex"; "Alex added Harper to the group". Not entries: group creation, saved splits, scans, Resume and runner finishing, anything refused | APPROVED |
+| 134 | Repeats | An entry only when state changed: Save on 201 only, an edit only when `replace_outing` runs, a delete only if not already deleted, Approve only when the settle-up is inserted, mark/unmark only when a row was inserted/deleted, invite only for new members. Real back-and-forth (mark, unmark, mark) is three entries; no collapsing | APPROVED |
+| 135 | Activity API | `GET /api/groups/<id>/activity`, read-only, open like other reads, 404 unknown group; newest first by id, all entries: `{id, kind, text, actor, created_at, seeded, outing_id (null once deleted), settle_up_id}` | APPROVED |
+| 136 | Activity tab | The hub's fourth tab, after Insights (`?tab=activity`). Fetches again each time it's selected. Row: actor avatar (a 🤝 spot when there's no actor), text linking to the outing or settle-up, local time, a "sample" pill for seeded rows; empty, loading and error states | APPROVED |
+| 137 | Seeded Roommates feed | `seed_demo_history` adds `seeded = 1` entries in date order: each outing "added" by the payer of its first receipt, at its `created_at`; each settle-up "Settled up (N requests)" with no actor. 12 entries | APPROVED |
+| 138 | Phone check | `npm run check:phone` (`frontend/scripts/phone-check.mjs`): `playwright-core` (test-only devDependency) drives the installed Google Chrome, no browser download. It starts its own `app.py --demo` on 8100/8101 with a throwaway data folder, walks every page at 375x812 (touch) and 1280x800, and fails on horizontal scroll, anything cut off past the right edge (outside a box meant to scroll), a tab bar that doesn't fit, a tap target under 44x44 (links inside a sentence excepted), Approve/Resume not pinned on a phone, or the wrong scan buttons. Screenshots in git-ignored `data/screenshots/`. Not in `npm test` (needs Chrome and Python) | APPROVED |
+| 139 | Tap targets and fit | 44px minimum, as DESIGN.md sets for buttons: the header logo, back links, whole-row lines (were 40px), and links that are a line's main text (`.tap-link`: Activity lines, "Casey pays you", inbox links); the demo crash chips 44px wide. Under 480px the four hub tabs share the width with 8px padding (they needed 380px of 343px) | APPROVED |
+| 140 | One-handed | Approve and Resume sit in `StepFooter`, the add-outing flow's bar: pinned to the bottom below 720px, inline above. Under 480px Mark paid fills the rest of its row; Undo stays a small text button | APPROVED |
+| 141 | Camera on a phone | On a touch screen (`matchMedia("(pointer: coarse)")`, guarded), Scan receipt is two buttons: **Take a photo** (`capture="environment"`, the rear camera) and **Choose a photo** (no `capture`: the library or files). A laptop keeps one Scan receipt. Scanning still runs on the Mac; the phone reaches it with `--host 0.0.0.0`. Photos are still never saved (decision 118) | APPROVED |
 
 ## Milestones
 
@@ -405,10 +415,10 @@ One at a time, each with its own plan and approval.
 | S1 | Mark as paid (built as S-A, decisions 106-112; it changes no balance, since settled outings are already out of balances) | `group_two_outings_paid.json`: 4 of 6 paid, then All square |
 | S3 | Option to charge gratuity on pre-discount prices | The sushi bill under both rules |
 | S4 | Edit and delete outings before settle-up, with clear locking after (built in S-C, decisions 123-126) | Editing a locked outing is refused |
-| S5 | Activity feed per group | Entry order and content |
+| S5 | Activity feed per group (built in S-D, decisions 132-137) | Entry order and content (`group_activity.json`) |
 | S6 | Copy-to-group-chat summary (built in S-C, decisions 129-131) | Text matches the split |
 | S7 | Saved default splits (built in S-C as named people sets, decisions 127, 128) | Applying a saved split |
-| S8 | Phone polish: every screen checked and tuned at 375px (item rows, long names, pinned Back/Next, touch targets), per `DESIGN.md`'s mobile-first rules | Screenshot walk-through at 375px with no horizontal scroll or clipped text |
+| S8 | Phone polish: every screen checked and tuned at 375px (item rows, long names, pinned Back/Next, touch targets), per `DESIGN.md`'s mobile-first rules (built in S-D, decisions 138-141) | Screenshot walk-through at 375px with no horizontal scroll or clipped text (`npm run check:phone`) |
 
 ### Phase 4: extra stretch
 
@@ -418,11 +428,15 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **none. S-C everyday editing (edit and delete before settle-up, saved splits, copy-to-group-chat) is done on `stretch/editing`, awaiting the owner's review.**
+Current milestone: **none. S-D group life (activity feed, decisions 132-137; phone polish, decisions 138-141) is done on `stretch/group-life`, awaiting the owner's review.**
 
 Stretch work: follow docs/STRETCH.md (rules + current milestone).
 
 ## Known limitations (document, do not fix)
+
+- From a phone (`--host 0.0.0.0`), the status page's inbox links don't open: the
+  service listens only on `127.0.0.1` and `inbox_url` names that address. Fixing it
+  would change how `service.py` listens (rule 10: ask first).
 
 - Receipt scanning: on a receipt with neither a subtotal line nor quantity lines, the
   summary region can't be found, so a misread "Tip"/"Tax"/"Total" (decision 122) isn't

@@ -6,6 +6,7 @@ export const HUB_TABS = [
   { key: "outings", label: "Outings" },
   { key: "history", label: "History" },
   { key: "insights", label: "Insights" },
+  { key: "activity", label: "Activity" },   // S-D (decision 136)
 ];
 
 export const DEFAULT_TAB = "outings";

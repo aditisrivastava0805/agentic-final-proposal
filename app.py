@@ -29,6 +29,7 @@ from pathlib import Path
 from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import RequestEntityTooLarge
 
+import activity
 import insights
 import scan
 import scanners
@@ -174,9 +175,17 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             if step is None or step["status"] != "COMPLETED":
                 raise ApiError("Only delivered requests can be marked paid.", 409)
             if paid:
-                store.mark_paid(conn, settle_up_id, position, viewer)
+                changed = store.mark_paid(conn, settle_up_id, position, viewer)
             else:
-                store.unmark_paid(conn, settle_up_id, position)
+                changed = store.unmark_paid(conn, settle_up_id, position)
+            if changed:
+                # Decision 134: only a real change is an entry. The amount is
+                # the one the runner sent, copied, never recomputed.
+                store.add_activity(conn, row["group_id"], viewer,
+                                   "marked_paid" if paid else "unmarked_paid",
+                                   settle_up_id=settle_up_id,
+                                   amount_cents=step["amount_cents"],
+                                   payer_id=ids[step["payer"]], payee_id=ids[step["payee"]])
         return jsonify(settle_up_view(conn, store.get_settle_up(conn, settle_up_id)))
 
     def settle_up_summary(conn, row):
@@ -272,6 +281,27 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             award["winners"] = [{"id": ids[name], "name": name} for name in award["winners"]]
         return jsonify(result)
 
+    @app.get("/api/groups/<int:group_id>/activity")
+    def group_activity(group_id):
+        """S-D (decision 135): the group's feed, newest first. Read-only. The
+        text comes from activity.py; links are left out for a deleted outing."""
+        conn = db()
+        require_group(conn, group_id)
+        people = {p["id"]: p for p in store.list_people(conn)}
+        names = {pid: p["name"] for pid, p in people.items()}
+        result = []
+        for entry in store.group_activity(conn, group_id):
+            outing_id = entry["outing_id"]
+            if outing_id is not None and store.outing_row(conn, outing_id)["deleted_at"]:
+                outing_id = None
+            actor = entry["actor_id"]
+            result.append({"id": entry["id"], "kind": entry["kind"],
+                           "text": activity.entry_text(entry, names),
+                           "actor": people[actor] if actor is not None else None,
+                           "created_at": entry["created_at"], "seeded": bool(entry["seeded"]),
+                           "outing_id": outing_id, "settle_up_id": entry["settle_up_id"]})
+        return jsonify(result)
+
     @app.get("/api/people/<int:person_id>/groups")
     def person_groups(person_id):
         """Home (decision 77): the viewer's groups, each with their net balance."""
@@ -303,13 +333,14 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         check_keys(body, {"person_ids"}, set(), "invite")
         conn = db()
         ids = person_ids(conn, body["person_ids"], "person_ids")
-        require_member(conn, group_id)
+        viewer = require_member(conn, group_id)
         with store.transaction(conn):
             require_group(conn, group_id)
             current = {m["id"] for m in store.group_members(conn, group_id)}
             if len(current | set(ids)) > MAX_MEMBERS:
                 raise ApiError(f"A group can have at most {MAX_MEMBERS} people")
-            store.add_members(conn, group_id, ids)
+            for person in store.add_members(conn, group_id, ids):
+                store.add_activity(conn, group_id, viewer, "member_added", person_id=person)
         return jsonify(group_detail(conn, group_id))
 
     # --- sample receipts -----------------------------------------------------
@@ -361,7 +392,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         conn = db()
         body = json_body()
         outing, _names = checked_outing(conn, group_id, body)
-        require_member(conn, group_id)
+        viewer = require_member(conn, group_id)
         client_key = body.get("client_key")
         client_body = None
         if client_key is not None:
@@ -384,6 +415,8 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
                 outing_id, status = existing[0], 200
             else:
                 outing_id = store.insert_outing(conn, group_id, outing, client_key, client_body)
+                store.add_activity(conn, group_id, viewer, "outing_added",
+                                   outing_id=outing_id, title=outing["title"])
                 status = 201
         return jsonify(saved_outing_view(conn, outing_id)), status
 
@@ -424,7 +457,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         group_id = current["group_id"]
         outing, _names = checked_outing(
             conn, group_id, {k: v for k, v in body.items() if k != "base_revision"})
-        require_member(conn, group_id)
+        viewer = require_member(conn, group_id)
         with store.transaction(conn):
             current = require_outing(conn, outing_id)   # again, under the write lock
             if store.settle_up_of_outing(conn, outing_id):
@@ -433,6 +466,10 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
                 if current["revision"] != body["base_revision"]:
                     raise ApiError("Someone changed this outing. Review again.", 409)
                 store.replace_outing(conn, outing_id, outing)
+                renamed = current["title"] != outing["title"]
+                store.add_activity(conn, group_id, viewer, "outing_edited",
+                                   outing_id=outing_id, title=outing["title"],
+                                   old_title=current["title"] if renamed else None)
         return jsonify(saved_outing_view(conn, outing_id))
 
     @app.delete("/api/outings/<int:outing_id>")
@@ -443,11 +480,13 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
         row = store.outing_row(conn, outing_id)
         if row is None:
             raise ApiError("No such outing", 404)
-        require_member(conn, row["group_id"])
+        viewer = require_member(conn, row["group_id"])
         with store.transaction(conn):
             if store.settle_up_of_outing(conn, outing_id):
                 raise ApiError(LOCKED, 409)
-            store.delete_outing(conn, outing_id)
+            if store.delete_outing(conn, outing_id):
+                store.add_activity(conn, row["group_id"], viewer, "outing_deleted",
+                                   outing_id=outing_id, title=row["title"])
         return jsonify({"id": outing_id, "group_id": row["group_id"], "deleted": True})
 
     # --- saved splits (S-C) --------------------------------------------------
@@ -620,7 +659,7 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
                 raise ApiError("crash_on_step needs the app started with --demo")
             if not is_id(crash):
                 raise ApiError("crash_on_step must be a positive integer")
-        require_member(conn, group_id)
+        viewer = require_member(conn, group_id)
         client_body = canonical({"group_id": group_id,
                                  **{k: v for k, v in body.items() if k != "client_key"}})
 
@@ -670,6 +709,8 @@ def create_app(db_path, dist_dir=DIST, *, service_url=None, demo=False, data_dir
             settle_up_id = store.insert_settle_up(
                 conn, group_id, open_ids, client_key, client_body, canonical(event),
                 payment_count, crash)
+            store.add_activity(conn, group_id, viewer, "settled_up",
+                               settle_up_id=settle_up_id, count=payment_count)
         row = store.get_settle_up(conn, settle_up_id)
         start_runner(row, crash_on_step=crash)  # the crash applies to the first start only
         return jsonify(settle_up_view(conn, row)), 201
@@ -1071,12 +1112,18 @@ def seed_demo_history(db_path, path=DEMO_HISTORY):
             ids = {name: store.person_id(conn, name) for name in history["members"]}
             group_id = store.insert_group(conn, history["group"], list(ids.values()))
             outing_ids = []
+            # S-D (decision 137): sample feed entries, sorted by time at the end
+            # so the feed reads in date order. An outing is "added" by the payer
+            # of its first receipt; a seeded settle-up has no actor.
+            entries = []
             for outing in history["outings"]:
                 shaped = {"title": outing["title"], "date": outing["date"],
                           "receipts": [sample_receipt(r, ids) for r in outing["receipts"]]}
+                created_at = f"{outing['date']}T20:00:00+00:00"
                 outing_ids.append(store.insert_outing(
-                    conn, group_id, shaped, None, None,
-                    created_at=f"{outing['date']}T20:00:00+00:00"))
+                    conn, group_id, shaped, None, None, created_at=created_at))
+                entries.append((created_at, ids[outing["receipts"][0]["payer"]], "outing_added",
+                                {"outing_id": outing_ids[-1], "title": outing["title"]}))
             names = {pid: name for name, pid in ids.items()}
             for number, s in enumerate(history["settle_ups"], start=1):
                 chosen = [outing_ids[i] for i in s["outings"]]
@@ -1088,6 +1135,12 @@ def seed_demo_history(db_path, path=DEMO_HISTORY):
                     len(split.split(event)), None, created_at=s["created_at"], seeded=True)
                 conn.execute("UPDATE settle_ups SET completed_at = ? WHERE id = ?",
                              (s["completed_at"], settle_up_id))
+                entries.append((s["created_at"], None, "settled_up",
+                                {"settle_up_id": settle_up_id,
+                                 "count": store.get_settle_up(conn, settle_up_id)["payment_count"]}))
+            for created_at, actor, kind, facts in sorted(entries, key=lambda e: e[0]):
+                store.add_activity(conn, group_id, actor, kind, seeded=True,
+                                   created_at=created_at, **facts)
         return True
     finally:
         conn.close()

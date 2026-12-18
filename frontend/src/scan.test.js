@@ -5,7 +5,7 @@
 import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import ScanReceipt from "./components/ScanReceipt.jsx";
+import ScanReceipt, { isTouchScreen } from "./components/ScanReceipt.jsx";
 import { checkReceipt, emptyReceipt, fromScan, hasAmounts, scanWarnings, unassignedItems } from "./draft.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -152,5 +152,47 @@ describe("the button", () => {
     await press("Cancel");
     await act(async () => answer({ ok: true, json: async () => CLEAN }));
     expect(hasAmounts(current)).toBe(false);
+  });
+
+  // S-D (decision 141): on a phone, the camera or a photo already taken.
+  const buttons = () => [...box.querySelectorAll("button")].map((b) => b.textContent);
+  const fileInputs = () => [...box.querySelectorAll("input[type=file]")];
+
+  test("on a laptop: one Scan receipt button, no camera", async () => {
+    await show();
+    expect(buttons()).toEqual(["Scan receipt"]);
+    expect(fileInputs().map((i) => i.getAttribute("capture"))).toEqual([null]);
+  });
+
+  test("on a phone: Take a photo opens the rear camera, Choose a photo the library", async () => {
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query === "(pointer: coarse)" }));
+    await show();
+    expect(buttons()).toEqual(["Take a photo", "Choose a photo"]);
+    const [cameraInput, libraryInput] = fileInputs();
+    expect(cameraInput.getAttribute("capture")).toBe("environment");
+    expect(libraryInput.getAttribute("capture")).toBeNull();
+    const opened = vi.spyOn(cameraInput, "click").mockImplementation(() => {});
+    await press("Take a photo");
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  test("on a phone, a camera photo fills the receipt like any other", async () => {
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query === "(pointer: coarse)" }));
+    await show();
+    await choose();   // the first file input is the camera's
+    expect(current.items[0]).toMatchObject({ name: "Toast", price: "35.82" });
+    expect(scan).toHaveBeenCalledOnce();
+  });
+});
+
+describe("isTouchScreen", () => {
+  test("a finger as the main pointer", () => {
+    expect(isTouchScreen({ matchMedia: (q) => ({ matches: q === "(pointer: coarse)" }) })).toBe(true);
+    expect(isTouchScreen({ matchMedia: () => ({ matches: false }) })).toBe(false);
+  });
+  test("no matchMedia, or one that throws, means a laptop", () => {
+    expect(isTouchScreen({})).toBe(false);
+    expect(isTouchScreen(undefined)).toBe(false);
+    expect(isTouchScreen({ matchMedia: () => { throw new Error("nope"); } })).toBe(false);
   });
 });

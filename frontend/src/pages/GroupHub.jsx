@@ -1,7 +1,8 @@
-// Group hub: a header (members, the viewer's balance, Settle up) above three
+// Group hub: a header (members, the viewer's balance, Settle up) above four
 // tabs kept in the URL (decision 105): Outings (open outings, the fewest
 // payments that would settle them, everyone's balance, settled outings;
-// decisions 49, 50), History (past settle-ups) and Insights (X1).
+// decisions 49, 50), History (past settle-ups), Insights (X1) and Activity
+// (S-D, decision 136).
 // Every amount comes from the API; this page only formats and orders them.
 
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import BalanceBadge from "../components/BalanceBadge.jsx";
 import Celebration, { markCelebrated, prefersReducedMotion } from "../components/Celebration.jsx";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import ActivityPanel from "../components/ActivityPanel.jsx";
 import InsightsPanel from "../components/InsightsPanel.jsx";
 import MarkPaid from "../components/MarkPaid.jsx";
 import Money from "../components/Money.jsx";
@@ -106,6 +108,7 @@ export default function GroupHub() {
       ))}
       {panel("history", <HistoryTab settleUps={b.settle_ups.filter((s) => s.state === "completed")} />)}
       {panel("insights", <InsightsPanel groupId={g.id} outingCount={g.outings.length} />)}
+      {panel("activity", <ActivityPanel groupId={g.id} active={tab === "activity"} />)}
     </div>
   );
 }
@@ -276,7 +279,7 @@ function NothingOpen({ b, viewerId, celebration, onChanged }) {
             <li key={`${p.settle_up_id}-${p.position}`} className="line payment-line">
               <Avatar name={p.payer.name} />
               <span className="line-name">
-                <Link to={`/settle-ups/${p.settle_up_id}`}>{paymentWords(p, viewerId)}</Link>
+                <Link className="tap-link" to={`/settle-ups/${p.settle_up_id}`}>{paymentWords(p, viewerId)}</Link>
               </span>
               <Money cents={p.amount_cents} />
               <MarkPaid settleUpId={p.settle_up_id} payment={p} viewerId={viewerId}

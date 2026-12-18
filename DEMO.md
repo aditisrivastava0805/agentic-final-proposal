@@ -126,6 +126,24 @@ check every line, because a scan is only a suggestion. If what was read doesn't 
 (a missed item, a misread amount, an item below the total), a warning says so; nothing
 is corrected for you. Then continue as usual. On other systems the button is hidden.
 
+**On a phone** (see "Try it on a phone" below), the one button becomes two: **Take a
+photo** opens the rear camera straight away, and **Choose a photo** picks one you
+already took. The photo goes to the Mac running the app, is read there, and still isn't
+saved.
+
+### Try it on a phone
+
+Start the app with `--host 0.0.0.0` (`.venv/bin/python app.py --demo --host 0.0.0.0`)
+and open `http://<your Mac's LAN IP>:8000` on a phone on the same Wi-Fi. Every screen
+fits at phone width with no sideways scrolling, every button and link is at least 44px
+to tap, and the main action sits under your thumb: Back/Next in the add-outing flow,
+**Approve and send**, and **Resume** are pinned to the bottom of the screen, and **Mark
+paid** fills its row. On a phone the four hub tabs share the width.
+
+One thing doesn't work from a phone yet: the **inbox** links on the status page point at
+`127.0.0.1`, which on the phone means the phone itself, because the payment service only
+listens on the Mac. Open the inbox on the Mac instead.
+
 ### Saved splits
 
 On step 4, after tapping the six people on the fruit sake set (everyone but Drew),
@@ -150,7 +168,7 @@ Click **See group balances** (or go back to the group) → **Add an outing**.
 
 ## 4. The group hub
 
-Go to **Sushi crew**. The hub has a header, then three tabs.
+Go to **Sushi crew**. The hub has a header, then four tabs.
 
 **The header** (above the tabs):
 
@@ -168,7 +186,8 @@ Go to **Sushi crew**. The hub has a header, then three tabs.
   back to the older copy command, and if that fails too it shows the text to copy by
   hand.
 
-**The tabs.** The tab is kept in the URL (`?tab=history`, `?tab=insights`), so
+**The tabs.** The tab is kept in the URL (`?tab=history`, `?tab=insights`,
+`?tab=activity`), so
 refresh, Back/Forward and shared links keep it. The arrow keys move between tabs.
 
 - **Outings** (the default):
@@ -185,6 +204,12 @@ refresh, Back/Forward and shared links keep it. The arrow keys move between tabs
     Alex, Casey and Drew, **Big Appetite** Casey ("$31.16 across 1 itemized
     receipt"), and **Sharing Is Caring** Emery and Finley ("shared 2 items with
     others").
+- **Activity**: who did what, newest first. Right now: **Alex added Late-night
+  tacos**, then **Alex added Sushi night**, each with its time and a link to the
+  outing. Each line is written in the same database transaction as the change itself,
+  so the feed can't show something that didn't happen, or miss something that did. A
+  repeat that changes nothing (a retried Save, a double-click) adds no line. The tab
+  fetches again each time you open it.
 
 ### Fix a mistake: edit or delete an outing
 
@@ -203,6 +228,10 @@ crew (Alex paid $10.00, split evenly by Alex and Blair).
 4. **Delete** asks first ("It leaves the group's balances"), then goes back to the hub
    with "Deleted Coffee". The row is kept but hidden, so a late retry of its original
    Save can't bring it back.
+5. **Activity** now shows **Alex deleted Coffee**, **Alex edited Coffee** and **Alex
+   added Coffee** on top. The deleted outing's lines have no link. Each line keeps the
+   title it had at the time: a rename shows as "edited Tacos (now Late-night tacos)",
+   and an old line never changes.
 
 Once an outing is approved into a settle-up, Edit and Delete disappear, and the API
 and the database both refuse a change (409). If someone edits an outing while you're
@@ -280,6 +309,14 @@ one record, still showing whoever marked it first. Only **delivered** requests c
 marked; a request that's pending or not confirmed (section 7) can't. The Roommates
 sample settle-ups stay "Sample, never sent" and have no button.
 
+**Activity** has a line for the settle-up, **Alex settled up (6 requests)** (one line,
+however many times Approve arrived), and one for each mark, saying which side
+recorded it: **Blair marked $28.53 to Alex paid** (the one who owed),
+**Alex marked $7.16 from Casey paid** (the one being paid back). An Undo is a line
+too ("unmarked"), so the feed never claims something is paid when it isn't. A second
+click on Mark paid adds nothing. `tests/fixtures/groups/group_activity.json` scripts
+14 actions and the 9 lines they should produce.
+
 ---
 
 ## 6. Insights and awards: Roommates
@@ -294,6 +331,10 @@ payment service, so they're not in the inbox.
 - **History**: three entries labeled **Sample settle-up** with a **sample** badge.
   Opening one shows "Sample history for the demo: these requests were never sent to
   the payment service", and each payment is marked **Sample, never sent**.
+- **Activity**: 12 sample lines in date order, each with a **sample** badge: each
+  outing "added" by whoever paid it (**Noor added Friendsgiving groceries** on top),
+  and the three settle-ups as **Settled up (4 requests)**, **(4 requests)** and
+  **(3 requests)**, with no one named, since nobody really pressed Approve.
 - **Insights**:
   - **Total spent $629.74** across 9 outings.
   - **Average tip 17.7%** on 3 tipped receipts, before discounts. Each tip is divided
@@ -424,9 +465,16 @@ inbox (`/inbox`) is the independent witness: it reads the service's own database
 ## 8. Running the tests
 
 ```
-.venv/bin/python -m pytest -q          # 449 tests, about 30 seconds
-cd frontend && npm install && npm test # 193 tests (needs Node)
+.venv/bin/python -m pytest -q          # 476 tests, about 30 seconds
+cd frontend && npm install && npm test # 205 tests (needs Node)
+npm run check:phone                    # still in frontend/: every page at phone and laptop width (needs Chrome)
 ```
+
+`check:phone` starts its own app on ports 8100/8101 with a throwaway data folder, walks
+every page at 375px (as a touch phone) and 1280px in your installed Google Chrome, and
+fails on sideways scrolling, anything cut off, a tab bar that doesn't fit, a tap target
+under 44px, Approve or Resume not pinned on a phone, or the wrong scan buttons. It
+saves a screenshot of each page in `data/screenshots/` to look through.
 
 The money is checked against hand-worked fixtures, never against the code's own
 output:
@@ -441,6 +489,7 @@ output:
 | `tests/fixtures/groups/group_two_outings_paid.json` | that settle-up with 4 of 6 marked paid: who marked which, who's still open, the hub's words, then "All square" |
 | `tests/fixtures/groups/group_two_outings_summary.json` | the copy-to-group-chat texts: the hub's, and the settle-up's at 4 of 6 paid and all paid |
 | `tests/fixtures/groups/roommates_history.json` | the Roommates seed itself, plus every insight and award in section 6 |
+| `tests/fixtures/groups/group_activity.json` | 14 scripted actions (retries, a double Approve, a repeated mark, a refused non-member) and the 9 Activity lines they give |
 
 The tests that matter most:
 
@@ -450,6 +499,8 @@ The tests that matter most:
   window-C crash and Resume, and a double-submitted Approve.
 - `tests/test_split.py`: the engine against the fixtures.
 - `tests/test_membership.py`: non-members can't change a group.
+- `tests/test_activity.py`: one Activity line per real change; repeats, refusals and a
+  rolled-back change add none, and written lines can't be changed.
 
 ---
 
@@ -466,3 +517,5 @@ The tests that matter most:
 - **Viewing as isn't login.** Anyone can pick any name. The membership check stops
   honest mistakes, not someone pretending to be a member.
 - **Names are identities.** Two different people called Alex would be one person.
+- **The inbox links don't open from a phone.** The payment service listens only on the
+  Mac (`127.0.0.1`), so from a phone over Wi-Fi, open the inbox on the Mac.

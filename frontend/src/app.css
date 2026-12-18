@@ -42,6 +42,7 @@ button, input { font: inherit; color: inherit; }
   padding: var(--space-3) var(--space-4);
 }
 .brand {
+  display: inline-flex; align-items: center; min-height: 44px;   /* S-D: a tap target */
   font: var(--text-heading);
   color: var(--color-primary);
   text-decoration: none;
@@ -66,7 +67,13 @@ button, input { font: inherit; color: inherit; }
 .row-between > :first-child { min-width: 0; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .two-up { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.back-link { font: var(--text-small); text-decoration: none; }
+.back-link {
+  display: inline-flex; align-items: center; min-height: 44px;   /* S-D: a tap target */
+  font: var(--text-small); text-decoration: none;
+}
+/* S-D (decision 139): a link that is a line's main text, not a word in a
+   sentence, gets the same 44px of height to tap as a button. */
+.tap-link { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* --- card ------------------------------------------------------------------ */
 
@@ -203,7 +210,7 @@ button, input { font: inherit; color: inherit; }
 .chip:active { transform: scale(0.95); }
 .chip-selected { background: var(--color-primary-soft); border-color: var(--color-primary); }
 .chip-check { color: var(--color-primary); font-weight: 700; }
-.segmented .chip { padding: var(--space-1) var(--space-4); }
+.segmented .chip { padding: var(--space-1) var(--space-4); min-width: 44px; justify-content: center; }
 
 /* --- badges ---------------------------------------------------------------- */
 
@@ -235,7 +242,7 @@ button, input { font: inherit; color: inherit; }
 .lines { display: flex; flex-direction: column; }
 .line {
   display: flex; align-items: center; gap: var(--space-3);
-  min-height: 40px;
+  min-height: 44px;   /* S-D: whole-row links are tap targets (was 40px) */
   padding: var(--space-1) 0;
 }
 .lines > .line + .line, .lines > li + li { border-top: 1px solid var(--color-border); }
@@ -475,7 +482,15 @@ button, input { font: inherit; color: inherit; }
 .tabs {
   display: flex; gap: var(--space-1);
   border-bottom: 1px solid var(--color-border);
-  overflow-x: auto;              /* never needed for three short labels; a safety net */
+  overflow-x: auto;              /* four short labels fit at 375px; a safety net */
+}
+/* S-D (decision 139): on a phone the four tabs share the width, with less
+   padding, so Activity isn't scrolled out of sight. */
+@media (max-width: 479px) {
+  .tabs { gap: 0; }
+  .tabs .tab { flex: 1 1 auto; padding: var(--space-2); }   /* beats .tab below */
+  /* Mark paid fills the rest of its row, an easy thumb target (decision 140). */
+  .payment-line .mark-paid { flex: 1 1 auto; }
 }
 .tab {
   min-height: 44px; padding: var(--space-2) var(--space-4);
@@ -496,3 +511,14 @@ button, input { font: inherit; color: inherit; }
 .summary-text { font: var(--text-small); white-space: pre; overflow-x: auto; resize: none; width: 100%; }
 .saved-split-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .save-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+
+/* S-D: the hub's Activity tab (decision 136) */
+.activity-line { align-items: flex-start; }
+.activity-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px;
+}
+.activity-text { gap: var(--space-1); }
+
+/* S-D (decision 141): Take a photo / Choose a photo on a phone */
+.scan-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }

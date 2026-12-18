@@ -1030,3 +1030,64 @@ written out, every endpoint answered as the tests expect.
 clicked through them in a browser yet.
 
 pytest 449 (was 421), vitest 193 (was 180).
+
+## 2026-12-16: S-D group life (`3bc7be2`, `d454acc`)
+
+**Built.** Two parts, two commits on `stretch/group-life`.
+
+- **Activity feed** (`3bc7be2`, on top of the owner's WIP commit `1c89946`; decisions
+  132-137). An append-only `activity` table: each line is written in the same
+  `BEGIN IMMEDIATE` transaction as the change it describes, so the two commit together
+  or not at all, and only on the branch where something changed. A retried Save, an
+  edit that's already applied, a second delete, a double Approve, a repeated mark and
+  any refusal write nothing. Lines copy the facts of the moment (the title then, the
+  amount the runner sent), so a later rename doesn't rewrite history, and triggers
+  refuse any UPDATE or DELETE. `activity.py` builds the text, names not "you". The hub
+  has a fourth tab, Activity, which fetches again each time it's opened; Roommates gets
+  12 sample lines. Checked against the owner's `group_activity.json` (14 actions, 9
+  lines).
+- **Phone polish** (`d454acc`; decisions 138-141, which did S8). `npm run check:phone`
+  drives the installed Chrome (`playwright-core`, test-only) through every page at
+  375px as a touch phone and at 1280px. It fails on sideways scroll, clipping, a tab
+  bar that doesn't fit, a tap target under 44px, Approve or Resume not pinned, or the
+  wrong scan buttons. Fixes: 44px logo, back links, rows and main-text links
+  (`.tap-link`); the four tabs share a phone's width; Approve and Resume in the
+  add-outing flow's pinned bar; Mark paid fills its row; Take a photo / Choose a photo
+  on a touch screen.
+
+**Owner's decisions.** Activity as a fourth tab, with `hubTabs.test.js`'s four
+tab-order assertions updated and `hubPanels.test.js` extended to the new panel. The
+feed stays group-wide (no "Just me" filter); highlighting the viewer's lines went to
+STRETCH.md's optional list. Seeded outings are "added" by the payer of their first
+receipt.
+
+**Changes from the plan.** The plan said the new tab would leave decision 105's tests
+unchanged; it couldn't, since they pin exactly three tabs, so I stopped and asked. The
+Roommates feed is 12 lines, not 13 (9 outings + 3 settle-ups). Fixtures gained an
+optional `status` per step. Mark paid "full width" became "fills the rest of its row"
+beside its Delivered badge.
+
+**Bugs, and how they were found.**
+- The four tabs needed 380px in a 343px bar at 375px, so Activity was half scrolled
+  out of sight. The first audit missed it: the tab bar scrolls on purpose, so it was
+  excluded from the "cut off" check. A tab-bar check found it. The first fix didn't
+  apply because the phone rule came before the base `.tab` rule in the file (same
+  specificity, later wins); raising its specificity fixed it.
+- My first "pinned" check would have passed a button below the fold, because
+  `boundingBox()` is measured from the viewport and an off-screen button has a large
+  `y`. It now requires the bar to be `position: fixed` with its bottom on screen, and
+  I proved it fails on the old Approve page before restoring the fix.
+- In a test, a double Approve built through the `approve()` helper re-read the open
+  outings, which were already locked after the first call, so the second request had
+  a different body (422). A real double-click resends the same body, so the test now
+  captures the outing ids once.
+
+**Known gap.** From a phone over Wi-Fi, the inbox links don't open: the service
+listens only on `127.0.0.1`. Fixing it changes `service.py`, so it's documented, not
+done.
+
+**Checked in a browser.** The owner clicked through the Activity tab. The phone and
+laptop walk is automated, and I looked through its screenshots. Not yet tried on a
+real phone.
+
+pytest 476 (was 449), vitest 205 (was 193).
