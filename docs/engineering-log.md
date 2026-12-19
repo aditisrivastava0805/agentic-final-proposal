@@ -1149,3 +1149,57 @@ the fix: the import is offered only while no receipt in the draft has amounts
 **Checked on a real phone.** The owner tested on the iPhone and found nothing wrong.
 
 pytest 476 (unchanged), vitest 231 (was 205).
+
+## 2026-12-18: P1 rebrand and clean up (`06d9fb7`)
+
+**What was built.** The first portfolio milestone, on `portfolio/p1-cleanup` off `main`.
+No behavior change: `split.py`, `runner.py` and `service.py` are untouched, and no test
+changed.
+- **The name Tabby.** It's in the header, page title, README and CLAUDE.md titles,
+  DESIGN.md, the tokens.css comment, `app.py --help` and the frontend package. The
+  `billSplitter.*` storage keys stay, so nobody loses their Viewing as or a draft.
+- **An MIT LICENSE.**
+- **Two moves with `git mv`.** `NOTES.md` became this file, `docs/engineering-log.md`,
+  with a short intro. `docs/STRETCH.md` became `docs/process/roadmap.md`, rewritten as
+  the next steps in order (P1, P2, P3, S-E, P4, X2), optional later, dropped (weighted
+  shares; S3, which would change `split.py`) and every merge on `main`'s history.
+- **Branch rule.** `main` holds the latest merged work; the graded version is tag
+  `final-submission`; work happens on `portfolio/*`, `stretch/*` or `docs/*` branches.
+- **Course material removed:**
+  - `slides/` (draft text with a submission checklist, and the deck)
+  - the class framing at the top of CLAUDE.md
+  - the Friday-demo heading and the rehearsal freeze line
+  - a pasted chat note at the top of this log
+  - "professor", "grader", "classmate" and "projector" wording in the README and this
+    log.
+- **What stayed:** every numbered decision keeps its number and wording. `demo.sh` and
+  `docs/evidence/` are unchanged.
+
+**Owner decisions.**
+- The name is Tabby, with the license holder "Aditi Srivastava".
+- The `portfolio/*` branch prefix.
+- Keep the debug screenshots, and keep the real bills (sushi/Raku, Yamas, the
+  even-split outings) as they are.
+- No history rewrite.
+- The Done list gained PR #1 and PR #2 at review.
+
+**Changes from the plan.**
+- **Package name.** The owner asked for `Tabby-frontend`, but npm requires lowercase
+  package names, so it's `tabby-frontend`.
+- **The roadmap's history.** The roadmap was rewritten in the same commit as its move,
+  so git no longer sees a rename. `git log --follow docs/process/roadmap.md` stops at P1;
+  its earlier history is at `docs/STRETCH.md`. `NOTES.md` changed little, so
+  `--follow` works for this file.
+- **PR #5 and PR #6.** Checking the Done list against `git log --merges` showed that
+  PR #5 merged S-C into `dev`, and PR #6 brought `dev` (X3 and S-C) into `main`.
+
+**Scrub (reported, not rewritten).**
+- No secrets, keys or `/Users/` paths anywhere in the tree or in `git log -p --all`.
+- `scan_private/`, `.env`, `data/` and `*.db` were never committed.
+- The receipt photos carry no GPS or device data.
+- Left as they are:
+  - the owner's name in `slides/` history (at `final-submission`)
+  - the shell prompt in two debug screenshots
+  - the owner's personal email on older commits' author lines
+
+pytest 476, vitest 231 (both unchanged); `npm run check:phone` passes.
