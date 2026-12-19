@@ -105,14 +105,11 @@ button, input { font: inherit; color: inherit; }
               transform var(--duration-fast) var(--ease);
 }
 .btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
-.btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
 .btn-secondary { background: var(--color-surface); color: var(--color-primary); }
-.btn-secondary:hover:not(:disabled) { background: var(--color-primary-soft); }
 .btn-text {
   background: none; border-color: transparent; color: var(--color-primary);
   padding: 0 var(--space-3); align-self: flex-start;
 }
-.btn-text:hover:not(:disabled) { background: var(--color-primary-soft); }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -121,7 +118,6 @@ button, input { font: inherit; color: inherit; }
   border: none; background: none; border-radius: var(--radius-pill);
   color: var(--color-text-muted); font: var(--text-heading); cursor: pointer;
 }
-.icon-btn:hover { background: var(--color-primary-soft); color: var(--color-primary); }
 
 /* --- inputs ---------------------------------------------------------------- */
 
@@ -174,7 +170,6 @@ button, input { font: inherit; color: inherit; }
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
 }
-.option:hover:not(:disabled) { border-color: var(--color-primary); }
 .option:disabled { opacity: 0.4; cursor: wait; }
 .option-selected { background: var(--color-primary-soft); border-color: var(--color-primary); }
 .option-title { font-weight: 700; }
@@ -209,7 +204,10 @@ button, input { font: inherit; color: inherit; }
 }
 .chip:active { transform: scale(0.95); }
 .chip-selected { background: var(--color-primary-soft); border-color: var(--color-primary); }
-.chip-check { color: var(--color-primary); font-weight: 700; }
+.chip-check { color: var(--color-primary); font-weight: 700; width: 1em; text-align: center; flex: none; }
+/* Phone polish 2: the check's slot is always there, so a chip is the same
+   width selected or not and the row doesn't reflow on a tap. */
+.chip-check-off { visibility: hidden; }
 .segmented .chip { padding: var(--space-1) var(--space-4); min-width: 44px; justify-content: center; }
 
 /* --- badges ---------------------------------------------------------------- */
@@ -254,7 +252,6 @@ button, input { font: inherit; color: inherit; }
   padding-top: var(--space-2);
 }
 .line-link { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
-.line-link:hover { background: var(--color-primary-soft); }
 .lines.is-stale { opacity: 0.6; transition: opacity var(--duration-base) var(--ease); }
 
 .check { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
@@ -361,9 +358,37 @@ button, input { font: inherit; color: inherit; }
   .pulse-dot { animation: none; }
 }
 
-/* Everyone / Clear under each item in step 4 */
+/* Step 4's quick picks: Everyone / Clear on the item's header row (decision 75),
+   saved splits on a row under the chips (decision 127). */
 .quick-pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .quick-pick .btn-text { padding: 0 var(--space-2); }
+.who-item-header { align-items: flex-start; }
+.who-item-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.who-item-header .quick-pick { flex: none; flex-wrap: nowrap; gap: 0; }
+
+/* The share strip above Back/Next (decision 142): always exactly two 44px
+   rows, reserved from the first render so the page doesn't jump. */
+.step-footer-above { max-width: var(--content-max); margin: 0 auto var(--space-2); }
+.share-strip { height: 88px; overflow: hidden; display: flex; align-items: center; }
+.strip-note { font: var(--text-small); color: var(--color-text-muted); }
+.strip-people {
+  display: flex; flex-wrap: wrap; align-content: flex-start;
+  column-gap: var(--space-3); row-gap: 0;
+  width: 100%; height: 88px; overflow: hidden;
+}
+.strip-people.is-stale { opacity: 0.6; transition: opacity var(--duration-base) var(--ease); }
+.strip-person { display: inline-flex; align-items: center; gap: var(--space-1); height: 44px; font: var(--text-small); }
+.avatar-xs { width: 24px; height: 24px; }
+.strip-more {
+  width: 44px; height: 44px;
+  border: none; background: none; border-radius: var(--radius-pill);
+  color: var(--color-primary); font: var(--text-heading); cursor: pointer;
+}
+.flow-with-strip { padding-bottom: calc(2 * var(--space-12) + 88px + var(--space-2)); }
+@media (min-width: 720px) {
+  .flow-with-strip { padding-bottom: 0; }
+  .step-footer-above { display: none; }   /* the full card is right above */
+}
 
 /* --- W2: "Viewing as", Home cards, group hub -------------------------------- */
 
@@ -373,7 +398,6 @@ button, input { font: inherit; color: inherit; }
   min-height: 44px; padding: 0 var(--space-2);
   background: none; border: none; border-radius: var(--radius-pill); cursor: pointer;
 }
-.viewer-button:hover { background: var(--color-primary-soft); }
 .viewer-name { font-weight: 700; }
 .viewer-menu {
   position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 10;
@@ -382,7 +406,6 @@ button, input { font: inherit; color: inherit; }
 }
 
 .card-link { color: inherit; text-decoration: none; }
-.card-link:hover { border-color: var(--color-primary); }
 
 .big-balance { display: flex; flex-direction: column; }
 .text-owed { color: var(--color-owed); }
@@ -439,12 +462,15 @@ button, input { font: inherit; color: inherit; }
   display: grid; gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
+/* Phone polish 2: a fill, no border, so the boxes don't nest three deep. */
 .stat {
   display: flex; flex-direction: column; gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
   background: var(--color-bg);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+@media (max-width: 479px) {
+  .stat-grid { grid-template-columns: 1fr; }   /* one column on a phone */
 }
 .stat-value { font: var(--text-heading); }
 
@@ -500,7 +526,6 @@ button, input { font: inherit; color: inherit; }
   cursor: pointer; white-space: nowrap;
   transition: color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
 }
-.tab:hover { color: var(--color-text); }
 .tab-selected { color: var(--color-primary); border-bottom-color: var(--color-primary); }
 .tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 .tab-panel:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
@@ -513,12 +538,33 @@ button, input { font: inherit; color: inherit; }
 .save-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 
 /* S-D: the hub's Activity tab (decision 136) */
-.activity-line { align-items: flex-start; }
+.activity-line { align-items: flex-start; position: relative; border-radius: var(--radius-sm); }
+/* Phone polish 2: a linked row is one tap target; the link's ::after covers
+   the row. No underline: the "›" says it opens something. */
+.row-link { color: inherit; text-decoration: none; }
+.row-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-sm); }
+.row-chevron { align-self: center; flex: none; font: var(--text-heading); }
 .activity-icon {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 32px; height: 32px;
 }
-.activity-text { gap: var(--space-1); }
+.activity-text { display: flex; flex-direction: column; }
 
 /* S-D (decision 141): Take a photo / Choose a photo on a phone */
 .scan-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Decision 143: hover styles only where the device can hover. On a phone a
+   tap applies :hover and it stays until the next tap somewhere else. */
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+  .btn-secondary:hover:not(:disabled) { background: var(--color-primary-soft); }
+  .btn-text:hover:not(:disabled) { background: var(--color-primary-soft); }
+  .icon-btn:hover { background: var(--color-primary-soft); color: var(--color-primary); }
+  .option:hover:not(:disabled) { border-color: var(--color-primary); }
+  .line-link:hover { background: var(--color-primary-soft); }
+  .viewer-button:hover { background: var(--color-primary-soft); }
+  .card-link:hover { border-color: var(--color-primary); }
+  .tab:hover { color: var(--color-text); }
+  .activity-line-linked:hover { background: var(--color-primary-soft); }
+  .strip-more:hover { background: var(--color-primary-soft); }
+}

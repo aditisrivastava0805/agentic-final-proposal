@@ -14,7 +14,13 @@ export default function StepHeader({ step, title, subtitle }) {
   );
 }
 
-/** Back and Next, pinned to the bottom of the screen on phones. */
-export function StepFooter({ children }) {
-  return <div className="step-footer"><div className="step-footer-inner">{children}</div></div>;
+/** Back and Next, pinned to the bottom of the screen on phones. `above` sits
+ *  over the buttons in the same bar (step 4's share strip, decision 142). */
+export function StepFooter({ children, above = null }) {
+  return (
+    <div className="step-footer">
+      {above && <div className="step-footer-above">{above}</div>}
+      <div className="step-footer-inner">{children}</div>
+    </div>
+  );
 }

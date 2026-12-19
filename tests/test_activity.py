@@ -279,9 +279,9 @@ def test_marks_and_unmarks_only_when_they_change_something(settled):
     assert client.put(url, headers=drew).status_code == 200      # repeat: nothing
     assert client.delete(url, headers=alex).status_code == 200
     assert client.put(url, headers=alex).status_code == 200
-    assert texts(client, gid)[:3] == ["Alex marked $21.22 from Drew paid",
+    assert texts(client, gid)[:3] == ["Alex marked $21.22 from Drew as paid",
                                       "Alex unmarked $21.22 from Drew",
-                                      "Drew marked $21.22 to Alex paid"]
+                                      "Drew marked $21.22 to Alex as paid"]
 
 
 def test_a_refused_mark_adds_nothing(settled):

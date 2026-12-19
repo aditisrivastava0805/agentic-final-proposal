@@ -48,13 +48,13 @@ Rules:
 
 ## Components
 
-- **Buttons:** pill-shaped, 44px tall minimum (easy to tap). Primary = teal fill, white text. Secondary = teal outline. Hover darkens; pressed scales to 98%; disabled is 40% opacity with no hover.
+- **Buttons:** pill-shaped, 44px tall minimum (easy to tap). Primary = teal fill, white text. Secondary = teal outline. Hover darkens (only on devices that hover, decision 143); pressed scales to 98%; disabled is 40% opacity with no hover.
 - **Inputs:** white, 1px border, 10px radius, 44px tall; label above, helper or error text below in small type. Money inputs are right-aligned with a fixed "$".
-- **Person avatar:** a circle with initials on one of the six pastel avatar colors, chosen from the person's name (an FNV-1a hash, `avatar.js`) so it's always the same color. Sizes 32px (lists) and 48px (headers).
-- **Person chip (who had what):** avatar + name in a pill. Unselected: white with border. Selected: teal-soft fill, teal border, a check mark. Tapping toggles with a quick scale animation.
+- **Person avatar:** a circle with initials on one of the six pastel avatar colors, chosen from the person's name (an FNV-1a hash, `avatar.js`) so it's always the same color. Sizes 32px (lists) and 48px (headers), and 24px in step 4's share strip (decision 142).
+- **Person chip (who had what):** avatar + name in a pill. Unselected: white with border. Selected: teal-soft fill, teal border, a check mark in a fixed slot, so a chip is the same width either way. Tapping toggles with a quick scale animation.
 - **Balance badge:** pill with sign and amount: green-soft background and green text for owed, red-orange for owe, gray for zero ("All square"). Once a settle-up has sent its requests, people have been asked, not paid: say "Everyone's been asked" / "requested", never "All square" (decision 87).
 - **Status badge:** Pending (pending colors), Sending (pending colors with a pulsing dot), Delivered (green with a check), Failed (error colors).
-- **Step header (add-outing flow):** "Step 2 of 5" plus a thin teal progress bar; Back and Next pinned to the bottom on narrow screens.
+- **Step header (add-outing flow):** "Step 2 of 5" plus a thin teal progress bar; Back and Next pinned to the bottom on narrow screens; step 4 adds a share strip above them on a phone (decision 142; hidden at 720px and up).
 - **Empty states:** a friendly line and one clear action, e.g. "No outings yet. Add your first one!" with a small emoji or illustration.
 - **Toasts:** bottom of screen, white card, auto-dismiss after 3 seconds.
 
@@ -79,4 +79,5 @@ Short, warm and plain. Talk about people, not transactions.
 - Reuse the components above; don't create a second style for the same thing.
 - Every page needs its empty, loading and error state.
 - Check each screen at laptop width (1280px) and at 375px: run `npm run check:phone` in `frontend/` (horizontal scroll, clipping, tap targets, pinned actions) and look through its screenshots.
-- A link that is a line's main text (not a word in a sentence) gets `.tap-link`, so it's 44px tall to tap.
+- A link that is a line's main text (not a word in a sentence) gets `.tap-link`, so it's 44px tall to tap. A link that opens what its whole row describes (Activity) gets `.row-link`: it covers the row, with no underline and a "›" at the end; a row with nowhere to go shows none of that.
+- Hover styles go inside `@media (hover: hover)` (decision 143).

@@ -311,7 +311,7 @@ sample settle-ups stay "Sample, never sent" and have no button.
 
 **Activity** has a line for the settle-up, **Alex settled up (6 requests)** (one line,
 however many times Approve arrived), and one for each mark, saying which side
-recorded it: **Blair marked $28.53 to Alex paid** (the one who owed),
+recorded it: **Blair marked $28.53 to Alex as paid** (the one who owed),
 **Alex marked $7.16 from Casey paid** (the one being paid back). An Undo is a line
 too ("unmarked"), so the feed never claims something is paid when it isn't. A second
 click on Mark paid adds nothing. `tests/fixtures/groups/group_activity.json` scripts

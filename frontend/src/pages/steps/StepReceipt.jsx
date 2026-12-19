@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { api, useApi } from "../../api.js";
-import { checkReceipt, emptyItem, fromApiReceipt } from "../../draft.js";
+import { checkReceipt, emptyItem, fromApiReceipt, hasAmounts } from "../../draft.js";
 import Button from "../../components/Button.jsx";
 import Card from "../../components/Card.jsx";
 import { TextInput } from "../../components/Field.jsx";
@@ -45,7 +45,12 @@ export default function StepReceipt({ draft, setDraft, receipt, setReceipt, grou
 
       <ScanReceipt receipt={receipt} setReceipt={setReceipt}
                    onScanned={() => { setTried(false); setImported(null); }} />
-      <SampleImport groupId={draft.groupId} onImport={importSample} />
+      {/* An import replaces every receipt in the draft, so it's offered only
+          while none has amounts (a fix: receipt 2 used to offer it and would
+          have wiped receipt 1). */}
+      {!draft.receipts.some(hasAmounts) && (
+        <SampleImport groupId={draft.groupId} onImport={importSample} />
+      )}
       {imported && <p className="check check-ok" role="status">{imported}</p>}
 
       <Card>
@@ -150,7 +155,7 @@ function SampleImport({ groupId, onImport }) {
   };
 
   if (!open) {
-    return <Button variant="secondary" onClick={() => setOpen(true)}>Import a sample receipt</Button>;
+    return <Button variant="text" onClick={() => setOpen(true)}>Import a sample receipt</Button>;
   }
   return (
     <Card>

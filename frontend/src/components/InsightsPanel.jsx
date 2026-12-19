@@ -4,7 +4,9 @@
 // (insights.py from split.py's shares) and only formatted here.
 
 import { useApi } from "../api.js";
-import { awardsNote, plural, savingText, shortDate, tipText } from "../insights.js";
+import {
+  awardsNote, nettingValue, plural, savingText, shortDate, showEachSettleUp, tipText,
+} from "../insights.js";
 import AwardCard from "./AwardCard.jsx";
 import Avatar from "./Avatar.jsx";
 import Card from "./Card.jsx";
@@ -57,7 +59,7 @@ function InsightsBody({ data }) {
         </li>
         <li className="stat">
           <span className="muted small">Payments saved by netting</span>
-          <span className="stat-value">{data.netting.saved}</span>
+          <span className="stat-value">{nettingValue(data.netting.saved)}</span>
           <span className="muted small">
             {data.netting.settle_ups.length === 0
               ? "after your first settle-up"
@@ -66,7 +68,7 @@ function InsightsBody({ data }) {
         </li>
       </ul>
 
-      {data.netting.settle_ups.length > 0 && (
+      {showEachSettleUp(data.netting.settle_ups) && (
         <section className="stack-tight">
           <h3 className="subheading">Each settle-up</h3>
           <ul className="lines">
@@ -94,7 +96,7 @@ function InsightsBody({ data }) {
               <span className="line-name balance-who">
                 <span className="person-name">{p.name}</span>
                 <span className="muted small">
-                  at {p.outings_attended} of {data.outing_count} · fronted {p.outings_fronted}
+                  came to {p.outings_attended} of {data.outing_count} · paid for {p.outings_fronted}
                 </span>
               </span>
               <Money cents={p.spend_cents} />
