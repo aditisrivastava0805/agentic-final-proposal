@@ -1091,3 +1091,56 @@ laptop walk is automated, and I looked through its screenshots. Not yet tried on
 real phone.
 
 pytest 476 (was 449), vitest 205 (was 193).
+
+## 2026-12-18: Phone polish 2 (`4a4c3c8`)
+
+**What was built.** Fixes from the owner's first real-iPhone test (8 screenshots), on
+`stretch/phone-polish-2` off `main`.
+- Hover styles only where a device can hover (decision 143), because iOS keeps
+  `:hover` on the last thing tapped.
+- The scan note on a phone names the computer.
+- Person chips keep their width when tapped.
+- Step 4 has Everyone / Clear in each item's header row and one "Save these people"
+  under the items.
+- A share strip above Back/Next on a phone (decision 142).
+- Insights reads well with one outing and is one column on a phone.
+- Activity rows are whole-row taps with Today / Yesterday times.
+- Mark lines say "as paid".
+- `npm run check:phone` gained an audit for each item, and each audit failed on the
+  old code first.
+
+**Owner decisions.**
+- The strip is avatar + amount, and the full card stays below it.
+- Quick picks go in the item's header row, with the price under the name.
+- Strip labels use two letters when members share an initial: the initial plus the
+  first letter that tells them apart (Bl/Bo, Cm/Cs), since the first two letters can't
+  separate Cam and Casey.
+- The strip is a fixed two rows, reserved from the first render, with a 44px "…"
+  past what fits.
+- The strip is hidden at 720px and up, where Back/Next sit right under the full card.
+- "Each settle-up" is hidden whenever there's one settle-up. The owner first chose
+  "only if it saved 0", then changed it at review. That changed the existing panel
+  test (`insights.test.js`), approved; its row checks moved to a new two-settle-up
+  case.
+- The hover rule is its own decision (143).
+- The owner edited `group_activity.json` lines 21 and 23 themselves.
+- Scanner noise (items 4 and 5) is a later milestone; the feed keeps names, not "you".
+
+**Bug, and how it was found.** Reading `StepReceipt.jsx` for item 9: "Import a sample
+receipt" replaces every receipt in the draft, yet it was offered on receipt 2 of "Add
+another receipt", so it would have wiped receipt 1. A failing vitest came first, then
+the fix: the import is offered only while no receipt in the draft has amounts
+(decision 64).
+
+**Tests that passed for the wrong reason.**
+- The first step-4 header vitest found no item cards, so it passed vacuously; it now
+  asserts there are two cards.
+- The first phone-check audits used the new class names, so they couldn't fail on the
+  old code. They now use selectors that exist in both.
+- The Insights one-column check can't fail at 375px: three tiles already wrap there.
+  The owner's phone (about 402px wide) showed two columns, and the fix is the CSS rule
+  alone; the owner confirmed it on the real phone.
+
+**Checked on a real phone.** The owner tested on the iPhone and found nothing wrong.
+
+pytest 476 (unchanged), vitest 231 (was 205).
