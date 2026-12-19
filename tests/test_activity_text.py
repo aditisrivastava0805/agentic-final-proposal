@@ -38,15 +38,15 @@ def test_a_seeded_settle_up_has_no_actor():
 
 def test_marks_say_which_side_marked():
     paid = dict(amount_cents=2122, payer_id=4, payee_id=1)
-    assert entry_text(entry("marked_paid", 4, **paid), NAMES) == "Drew marked $21.22 to Alex paid"
-    assert entry_text(entry("marked_paid", 1, **paid), NAMES) == "Alex marked $21.22 from Drew paid"
+    assert entry_text(entry("marked_paid", 4, **paid), NAMES) == "Drew marked $21.22 to Alex as paid"
+    assert entry_text(entry("marked_paid", 1, **paid), NAMES) == "Alex marked $21.22 from Drew as paid"
     assert entry_text(entry("unmarked_paid", 4, **paid), NAMES) == "Drew unmarked $21.22 to Alex"
     assert entry_text(entry("unmarked_paid", 1, **paid), NAMES) == "Alex unmarked $21.22 from Drew"
 
 
 def test_large_amounts_use_thousands_separators():
     e = entry("marked_paid", 4, amount_cents=123456, payer_id=4, payee_id=1)
-    assert entry_text(e, NAMES) == "Drew marked $1,234.56 to Alex paid"
+    assert entry_text(e, NAMES) == "Drew marked $1,234.56 to Alex as paid"
 
 
 def test_member_added():

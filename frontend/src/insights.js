@@ -17,6 +17,18 @@ export function shortDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** The payments-saved tile: "None yet" rather than a bare 0, which read as a
+ *  failure with one outing (phone polish 2). */
+export function nettingValue(saved) {
+  return saved === 0 ? "None yet" : String(saved);
+}
+
+/** "Each settle-up" is left out when it would only repeat the tile: one
+ *  settle-up (the tile already gives its numbers). */
+export function showEachSettleUp(settleUps) {
+  return settleUps.length > 1;
+}
+
 /** One settle-up's saving: "11 → 4 payments, saved 7". */
 export function savingText(s) {
   if (s.saved === 0) return `${plural(s.netted, "payment")}, nothing to net`;

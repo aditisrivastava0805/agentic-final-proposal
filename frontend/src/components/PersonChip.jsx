@@ -1,6 +1,8 @@
 import Avatar from "./Avatar.jsx";
 
-/** Tap to toggle. Selected: teal-soft fill, teal border and a check mark. */
+/** Tap to toggle. Selected: teal-soft fill, teal border and a check mark. The
+ *  check's slot is always there (hidden when unselected), so the chip keeps
+ *  its width and a row of chips doesn't reflow on a tap. */
 export default function PersonChip({ person, selected, onToggle, role }) {
   return (
     <button
@@ -13,7 +15,7 @@ export default function PersonChip({ person, selected, onToggle, role }) {
     >
       <Avatar name={person.name} />
       <span>{person.name}</span>
-      {selected && <span className="chip-check" aria-hidden="true">✓</span>}
+      <span className={`chip-check ${selected ? "" : "chip-check-off"}`} aria-hidden="true">✓</span>
     </button>
   );
 }

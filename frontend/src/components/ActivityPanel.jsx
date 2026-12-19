@@ -10,11 +10,18 @@ import Avatar from "./Avatar.jsx";
 import Card from "./Card.jsx";
 import { EmptyState, ErrorMessage, Loading } from "./States.jsx";
 
-/** "Dec 10 · 7:02 PM" in the viewer's own time zone. Display only. */
-export function activityTime(iso) {
+const localDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** "Today · 8:24 PM", "Yesterday · 9:05 AM", else "Dec 10 · 7:02 PM", in the
+ *  viewer's own time zone (days are compared in local time). Display only. */
+export function activityTime(iso, now = new Date()) {
   const when = new Date(iso);
-  const day = when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const time = when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const today = localDay(now);
+  const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const day = localDay(when) === today ? "Today"
+    : localDay(when) === yesterday ? "Yesterday"
+      : when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return `${day} · ${time}`;
 }
 
@@ -60,20 +67,24 @@ export default function ActivityPanel({ groupId, active }) {
   );
 }
 
+/** Phone polish 2 (decision 136): a row with somewhere to go is one tap
+ *  target (the link stretches over the row, no underline, a "›" at the end).
+ *  A row with nowhere to go has none of that, so it doesn't look tappable. */
 function ActivityLine({ entry }) {
   const to = activityLink(entry);
   return (
-    <li className="line activity-line">
+    <li className={`line activity-line ${to ? "activity-line-linked" : ""}`}>
       {entry.actor
         ? <Avatar name={entry.actor.name} />
         : <span className="activity-icon" aria-hidden="true">🤝</span>}
-      <span className="line-name stack-tight activity-text">
-        {to ? <Link className="tap-link" to={to}>{entry.text}</Link> : <span>{entry.text}</span>}
+      <span className="line-name activity-text">
+        {to ? <Link className="row-link" to={to}>{entry.text}</Link> : <span>{entry.text}</span>}
         <span className="muted small">
           {activityTime(entry.created_at)}
           {entry.seeded && <> <span className="badge badge-settled">sample</span></>}
         </span>
       </span>
+      {to && <span className="row-chevron muted" aria-hidden="true">›</span>}
     </li>
   );
 }

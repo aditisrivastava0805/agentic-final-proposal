@@ -18,9 +18,9 @@
     {"as": "Alex",   "do": "mark",   "payer": "Drew", "payee": "Alex"}
   ],
   "expected_feed_newest_first": [
-    "Alex marked $21.22 from Drew paid",
+    "Alex marked $21.22 from Drew as paid",
     "Drew unmarked $21.22 to Alex",
-    "Drew marked $21.22 to Alex paid",
+    "Drew marked $21.22 to Alex as paid",
     "Alex settled up (6 requests)",
     "Blair deleted Coffee",
     "Blair added Coffee",

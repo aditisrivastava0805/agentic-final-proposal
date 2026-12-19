@@ -3,7 +3,14 @@
 //   - horizontal scroll (the page is wider than the window),
 //   - content cut off past the right edge (outside a box that scrolls on purpose),
 //   - a tap target under 44x44 px (buttons, links, inputs, tabs, chips), except
-//     a link inside a sentence (WCAG's inline exception).
+//     a link inside a sentence (WCAG's inline exception); a link that covers
+//     its whole row (.row-link) is measured by its row,
+//   - a :hover style outside @media (hover: hover) (decision 143: on a phone a
+//     tap leaves it stuck on),
+//   - and, on the pages they belong to (phone polish 2): chips that change width
+//     when tapped, Everyone outside its item's header row, a share strip that
+//     isn't pinned or isn't its fixed two rows (or shows at all on a wide screen), stat tiles in more than one
+//     column on a phone, and an Activity row taller than 64px.
 // Screenshots go to data/screenshots/ (git-ignored) to look through by eye.
 //
 // Usage, from frontend/:  npm run check:phone
@@ -162,12 +169,86 @@ function audit() {
     }
     if (el.tagName === "INPUT" && el.type === "file") continue;   // opened by its button
     if (!shown(el) || inSentence(el)) continue;
-    const r = el.getBoundingClientRect();
+    // A link stretched over its row (::after, inset 0): the row is what you tap.
+    const r = (el.matches(".row-link") ? el.closest(".line") : el).getBoundingClientRect();
     if (r.width < 43.5 || r.height < 43.5) {
       small.push(`${describe(el)} is ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
   }
-  return { overflow: root.scrollWidth - vw, clipped: [...new Set(clipped)], small: [...new Set(small)] };
+  // Decision 143: every :hover rule sits inside @media (hover: hover).
+  const hover = [];
+  const walkRules = (rules, hoverable) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) {
+        walkRules(rule.cssRules, hoverable || /\(hover:\s*hover\)/.test(rule.conditionText));
+      } else if (rule.selectorText?.includes(":hover") && !hoverable) {
+        hover.push(rule.selectorText);
+      }
+    }
+  };
+  for (const sheet of document.styleSheets) walkRules(sheet.cssRules, false);
+  return { overflow: root.scrollWidth - vw, clipped: [...new Set(clipped)], small: [...new Set(small)],
+           hover };
+}
+
+/** Step 4 (phone polish 2). Runs in the page; returns a list of problems. */
+function auditWhoHad(phone) {
+  const found = [];
+  const cards = [...document.querySelectorAll(".card")].filter((c) => c.querySelector(".item-title"));
+  if (cards.length === 0) found.push("no item cards");
+  for (const card of cards) {
+    const title = card.querySelector(".item-title");
+    const everyone = [...card.querySelectorAll("button")].find((b) => b.textContent === "Everyone");
+    if (!title || !everyone) { found.push("an item card has no title or no Everyone"); continue; }
+    const t = title.getBoundingClientRect();
+    const e = everyone.getBoundingClientRect();
+    if (e.bottom <= t.top || e.top >= t.bottom) {
+      found.push(`Everyone isn't on the header row of "${title.textContent}"`);
+    }
+  }
+  const strip = document.querySelector(".share-strip");
+  if (!phone) {
+    // At 720px and up the footer is inline, right under the full card (decision 142).
+    if (strip && strip.getClientRects().length > 0) found.push("the share strip shows on a wide screen");
+  } else if (!strip) found.push("no share strip");
+  else {
+    const bar = strip.closest(".step-footer");
+    if (!bar || getComputedStyle(bar).position !== "fixed") found.push("the share strip isn't in the pinned bar");
+    const rows = strip.querySelector(".strip-people");
+    if (rows) {
+      const want = 88;   // two 44px rows (app.css .strip-people)
+      if (Math.abs(rows.getBoundingClientRect().height - want) > 1) {
+        found.push(`the share strip is ${Math.round(rows.getBoundingClientRect().height)}px, not its two rows (${want}px)`);
+      }
+    }
+    const more = strip.querySelector(".strip-more");
+    if (more) {
+      const m = more.getBoundingClientRect();
+      if (m.width < 43.5 || m.height < 43.5) found.push(`the strip's … is ${Math.round(m.width)}x${Math.round(m.height)}`);
+    }
+  }
+  return found;
+}
+
+/** The hub's Insights on a phone: the stat tiles are one column. */
+function auditInsights() {
+  const lefts = new Set([...document.querySelectorAll(".stat")]
+    .map((s) => Math.round(s.getBoundingClientRect().left)));
+  return lefts.size > 1 ? [`stat tiles are in ${lefts.size} columns`] : [];
+}
+
+/** The hub's Activity: a linked row with one line of text is at most 64px tall. */
+function auditActivity() {
+  const found = [];
+  for (const link of document.querySelectorAll(".activity-line a")) {
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    if (lines > 1) continue;   // the text wraps: taller is fine
+    const h = link.closest(".line").getBoundingClientRect().height;
+    if (h > 64) found.push(`activity row "${link.textContent.slice(0, 30)}" is ${Math.round(h)}px tall`);
+  }
+  return found;
 }
 
 // --- the walk ------------------------------------------------------------------
@@ -197,6 +278,25 @@ async function walk(browser, viewport) {
     }, [VIEWER_KEY, String(alex)]);
     const page = await context.newPage();
 
+    // Item 3: tapping a chip doesn't change its width (it's tapped back after).
+    const chipWidths = async () => {
+      const found = [];
+      const chips = page.locator(".card .chips .chip");
+      const count = Math.min(await chips.count(), 6);
+      for (let i = 0; i < count; i++) {
+        const chip = chips.nth(i);
+        const before = (await chip.boundingBox()).width;
+        await chip.click();
+        const after = (await chip.boundingBox()).width;
+        await chip.click();
+        if (Math.abs(after - before) > 0.5) {
+          found.push(`chip "${(await chip.textContent()).trim()}" is ${Math.round(before)}px, ${Math.round(after)}px when tapped`);
+        }
+      }
+      await settle(page);
+      return found;
+    };
+
     const check = async (name) => {
       await settle(page);
       const result = await page.evaluate(audit);
@@ -205,6 +305,13 @@ async function walk(browser, viewport) {
       if (result.overflow > 0) found.push(`scrolls sideways by ${result.overflow}px`);
       found.push(...result.clipped.map((c) => `cut off: ${c}`));
       found.push(...result.small.map((s) => `small tap target: ${s}`));
+      if (name === "home") found.push(...result.hover.map((sel) => `hover outside (hover: hover): ${sel}`));
+      if (name === "flow-4") {
+        found.push(...await page.evaluate(auditWhoHad, viewport.touch));
+        found.push(...await chipWidths());
+      }
+      if (name === "hub-insights" && viewport.touch) found.push(...await page.evaluate(auditInsights));
+      if (name.includes("activity")) found.push(...await page.evaluate(auditActivity));
       problems.push(...found.map((f) => `${viewport.name} ${name}: ${f}`));
       console.log(`${found.length ? "✗" : "✓"} ${viewport.name} ${name}${found.length ? ` (${found.length})` : ""}`);
     };

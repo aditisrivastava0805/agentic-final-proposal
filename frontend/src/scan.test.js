@@ -164,6 +164,15 @@ describe("the button", () => {
     expect(fileInputs().map((i) => i.getAttribute("capture"))).toEqual([null]);
   });
 
+  // Phone polish 2 (decision 141): a phone isn't the Mac doing the reading.
+  test("on a phone the note names the computer, not this Mac", async () => {
+    vi.stubGlobal("matchMedia", (query) => ({ matches: query === "(pointer: coarse)" }));
+    await show();
+    expect(box.textContent).toContain(
+      "Read by the app on your computer, not sent anywhere else. The photo isn't saved.");
+    expect(box.textContent).not.toContain("this Mac");
+  });
+
   test("on a phone: Take a photo opens the rear camera, Choose a photo the library", async () => {
     vi.stubGlobal("matchMedia", (query) => ({ matches: query === "(pointer: coarse)" }));
     await show();

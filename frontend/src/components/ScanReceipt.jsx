@@ -11,7 +11,12 @@ import { ErrorMessage, Loading } from "./States.jsx";
 const MAX_BYTES = 10 * 1024 * 1024; // the API's limit too
 const PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
-const WHERE = { vision: "Read on this Mac. The photo isn't saved." };
+// Where the photo is read. On a phone (decision 141) the reading still happens
+// on the computer running the app, so "this Mac" would be the wrong device.
+const WHERE = {
+  vision: { laptop: "Read on this Mac. The photo isn't saved.",
+            touch: "Read by the app on your computer, not sent anywhere else. The photo isn't saved." },
+};
 
 const IDLE = { status: "idle" };
 
@@ -100,7 +105,7 @@ export default function ScanReceipt({ receipt, setReceipt, onScanned }) {
         )}
         <input ref={input} type="file" accept={PHOTO_TYPES} hidden aria-label="Receipt photo"
                onChange={choose} />
-        <p className="muted small">{WHERE[scanner]}</p>
+        <p className="muted small">{WHERE[scanner]?.[touch ? "touch" : "laptop"]}</p>
       </div>
       {state.status === "reading" && (
         <Card>

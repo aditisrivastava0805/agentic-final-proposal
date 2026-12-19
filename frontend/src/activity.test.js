@@ -8,7 +8,7 @@ import { act, createElement as h, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import ActivityPanel, { activityLink } from "./components/ActivityPanel.jsx";
+import ActivityPanel, { activityLink, activityTime } from "./components/ActivityPanel.jsx";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -111,4 +111,40 @@ test("selecting the tab again fetches again", async () => {
   await settle();
   expect(fetches()).toBe(2);
   expect(container.querySelectorAll(".activity-line")).toHaveLength(3);
+});
+
+// --- phone polish 2 (decision 136) ----------------------------------------------------
+// Dates are built in local time and passed as ISO strings, so these pass in any
+// time zone.
+
+test("times say Today and Yesterday, else the date", () => {
+  const now = new Date(2026, 11, 17, 20, 30);
+  const at = (...parts) => new Date(...parts).toISOString();
+  const clock = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  expect(activityTime(at(2026, 11, 17, 20, 24), now)).toBe(`Today · ${clock(new Date(2026, 11, 17, 20, 24))}`);
+  expect(activityTime(at(2026, 11, 16, 9, 5), now)).toBe(`Yesterday · ${clock(new Date(2026, 11, 16, 9, 5))}`);
+  const older = new Date(2026, 11, 10, 19, 2);
+  expect(activityTime(older.toISOString(), now)).toBe(
+    `${older.toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${clock(older)}`);
+});
+
+test("just after local midnight, a few minutes ago is still Today", () => {
+  const now = new Date(2026, 11, 18, 0, 10);
+  const justNow = new Date(2026, 11, 18, 0, 2);
+  const lateLastNight = new Date(2026, 11, 17, 23, 55);
+  expect(activityTime(justNow.toISOString(), now)).toMatch(/^Today · /);
+  expect(activityTime(lateLastNight.toISOString(), now)).toMatch(/^Yesterday · /);
+});
+
+test("only rows with somewhere to go look tappable", async () => {
+  await render();
+  const [linked, deleted, seeded] = [...container.querySelectorAll(".activity-line")];
+  for (const row of [linked, seeded]) {
+    expect(row.querySelector("a.row-link")).not.toBeNull();
+    expect(row.querySelector(".row-chevron")).not.toBeNull();
+    expect(row.classList.contains("activity-line-linked")).toBe(true);
+  }
+  expect(deleted.querySelector(".row-link")).toBeNull();
+  expect(deleted.querySelector(".row-chevron")).toBeNull();
+  expect(deleted.classList.contains("activity-line-linked")).toBe(false);
 });

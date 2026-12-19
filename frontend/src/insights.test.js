@@ -80,8 +80,7 @@ test("the panel fetches on mount and shows totals, tip and savings", async () =>
   expect(text()).toContain("$629.74");
   expect(text()).toContain("17.7%");
   expect(text()).toContain("27 → 11 across 1 settle-up");
-  expect(text()).toContain("11 → 4 payments, saved 7");
-  expect(text()).toContain("sample");
+  expect(text()).not.toContain("Each settle-up");   // one settle-up: the tile says it
   expect(text()).toContain("$154.26");   // Morgan's spend, formatted only
   expect(container.querySelectorAll(".award-card")).toHaveLength(3);
 });
@@ -165,4 +164,51 @@ test("winners, savings and the awards note", () => {
 test("seeded settle-ups read as samples", () => {
   expect(paymentBadge("sample")).toEqual({ label: "Sample, never sent", tone: "settled" });
   expect(headline({ seeded: true, state: "completed", payment_count: 4 })).toBe("Sample settle-up");
+});
+
+// --- phone polish 2 (decision 103) ----------------------------------------------------
+
+const ONE_OUTING = {
+  ...ROOMMATES, outing_count: 1, awards: [], average_tip: null,
+  people: [{ id: 2, name: "Bob", spend_cents: 929, outings_attended: 1, outings_fronted: 0 }],
+  netting: { settle_ups: [{ id: 5, created_at: "2026-12-17T20:23:00+00:00", seeded: false,
+                            outing_count: 1, separate: 2, netted: 2, saved: 0 }],
+             separate: 2, netted: 2, saved: 0 },
+};
+
+test("nothing saved by netting reads None yet, not 0", async () => {
+  respond([200, ONE_OUTING]);
+  await mount({ groupId: 4, outingCount: 1 });
+  await flush();
+  const tile = [...container.querySelectorAll(".stat")].find((s) => s.textContent.includes("Payments saved"));
+  expect(tile.querySelector(".stat-value").textContent).toBe("None yet");
+});
+
+test("two settle-ups: each one's saving is listed, samples marked", async () => {
+  const second = { id: 2, created_at: "2026-10-31T19:00:00+00:00", seeded: false,
+                   outing_count: 2, separate: 5, netted: 3, saved: 2 };
+  respond([200, { ...ROOMMATES, netting: { ...ROOMMATES.netting,
+                                           settle_ups: [...ROOMMATES.netting.settle_ups, second] } }]);
+  await mount({ groupId: 4, outingCount: 9 });
+  await flush();
+  expect(text()).toContain("Each settle-up");
+  expect(text()).toContain("11 → 4 payments, saved 7");
+  expect(text()).toContain("sample");
+  expect(text()).toContain("5 → 3 payments, saved 2");
+});
+
+test("one settle-up that saved nothing: no Each settle-up section", async () => {
+  respond([200, ONE_OUTING]);
+  await mount({ groupId: 4, outingCount: 1 });
+  await flush();
+  expect(text()).not.toContain("Each settle-up");
+  expect(text()).not.toContain("nothing to net");
+});
+
+test("each person's line says came to and paid for", async () => {
+  respond([200, ONE_OUTING]);
+  await mount({ groupId: 4, outingCount: 1 });
+  await flush();
+  expect(text()).toContain("came to 1 of 1 · paid for 0");
+  expect(text()).not.toContain("fronted");
 });

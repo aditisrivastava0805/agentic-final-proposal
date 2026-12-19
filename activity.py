@@ -32,8 +32,8 @@ def entry_text(entry, names):
             other = f"to {payee}" if who == payer else f"from {payer}"
             return f"{who} unmarked {amount} {other}"
         if who == payer:
-            return f"{who} marked {amount} to {payee} paid"
-        return f"{who} marked {amount} from {payer} paid"
+            return f"{who} marked {amount} to {payee} as paid"
+        return f"{who} marked {amount} from {payer} as paid"
     if kind == "member_added":
         return f"{who} added {names[entry['person_id']]} to the group"
     raise ValueError(f"unknown activity kind: {kind}")

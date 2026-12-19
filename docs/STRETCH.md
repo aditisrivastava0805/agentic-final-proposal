@@ -4,7 +4,7 @@ Read this together with CLAUDE.md. CLAUDE.md's rules, invariants and decisions s
 
 ## How every stretch milestone works
 
-1. **One milestone at a time.** Branch off `dev`, never off `main`. Name it `stretch/<short-name>`.
+1. **One milestone at a time.** Branch off `main` (since S-D merged; `dev` is no longer kept up to date). Name it `stretch/<short-name>`. Never commit to `main`.
 2. **Plan mode first.** Show the plan, any schema change, and the decisions that need my call. Wait for my approval before writing code.
 3. **Money or count logic needs an owner-written fixture.** I hand-work the expected numbers; put them in the plan so I can check them before tests are written.
 4. **Bugs get a failing test first.** Show it failing on the old code, then fix.
@@ -35,10 +35,14 @@ Done on `stretch/editing` (not merged yet):
 
 - S-C: everyday editing (decisions 123-131). Edit and soft-delete an outing before settle-up, with revisions so a stale edit or Approve is refused; saved splits (named people sets) as quick picks in step 4; copy-to-group-chat text from Python on the hub and the settle-up page, checked against the owner's `group_two_outings_summary` fixture.
 
-Done on `stretch/group-life` (not merged yet):
+Merged in 664d65e (PR #7, `stretch/group-life`):
 
 - S-D part 1: activity feed (decisions 132-137). An append-only `activity` table written in the same transaction as each change, only when something changed; the hub's Activity tab; sample lines for Roommates. Checked against the owner's `group_activity.json` (14 actions, 9 lines).
 - S-D part 2: phone polish (decisions 138-141, which did S8). `npm run check:phone` walks every page at 375px and 1280px in the installed Chrome; 44px tap targets everywhere, the four hub tabs fit a phone, Approve and Resume pinned under the thumb, and Take a photo / Choose a photo on a phone. Known gap: the inbox links don't open from a phone (the service listens only on the Mac).
+
+Done on `stretch/phone-polish-2` (not merged yet):
+
+- Phone polish 2: fixes from the owner's real-phone test (decisions 142-143; 64, 67, 75, 103, 127, 133, 136, 138, 139, 141 changed). Hover only on devices that hover; chips keep their width when tapped; Everyone / Clear on each item's header row and one "Save these people" under the items; a share strip of each person's share above Back/Next on a phone; the sample import offered only while the draft is empty (it used to be able to wipe receipt 1); Insights reads well with one outing and is one column on a phone; Activity rows are whole-row taps with "Today" / "Yesterday"; mark lines say "as paid". Scanner noise (merchant name, quantities in item names) is a later milestone.
 
 ## Optional later
 

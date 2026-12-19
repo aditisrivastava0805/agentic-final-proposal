@@ -11,14 +11,16 @@ export function initials(name) {
   return letters.toUpperCase();
 }
 
-export default function Avatar({ name, size = "sm" }) {
+/** label overrides the initials (the share strip's "Bl" / "Bo", decision 142);
+ *  the color still comes from the name. */
+export default function Avatar({ name, size = "sm", label }) {
   return (
     <span
       className={`avatar avatar-${size}`}
       style={{ background: `var(--avatar-${avatarColor(name)})` }}
       aria-hidden="true"
     >
-      {initials(name)}
+      {label ?? initials(name)}
     </span>
   );
 }
