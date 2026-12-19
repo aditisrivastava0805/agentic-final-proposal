@@ -1,4 +1,4 @@
-# Group Bill Splitter on a Crash-Resilient Payment Requester
+# Tabby: a Group Bill Splitter on a Crash-Resilient Payment Requester
 
 A group bill splitter: it reads an event (one or more shared receipts), computes each
 person's exact share in integer cents, and works out the fewest payments that settle
@@ -21,7 +21,6 @@ You need Python 3.14 (tested with 3.14.5). Node is **not** needed to run the app
 ```
 git clone https://github.com/aditisrivastava0805/agentic-final-proposal.git
 cd agentic-final-proposal
-git checkout web-app                 # only until web-app is merged into main
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python app.py              # then open http://127.0.0.1:8000
@@ -173,10 +172,10 @@ walkthrough, [DEMO.md](DEMO.md), covers both demos step by step.
 ## Scope changes
 
 - **Original proposal:** a Rust project with a custom binary write-ahead log and a DAG
-  scheduler. After professor feedback it was cut to a Python/SQLite crash-resilient task
+  scheduler. After feedback on the proposal it was cut to a Python/SQLite crash-resilient task
   runner. Rust, hand-rolled log formats, and DAG or concurrent scheduling are now
   listed as out of scope in `CLAUDE.md`.
-- **Pivot to the bill splitter:** after professor feedback asking for a more creative,
+- **Pivot to the bill splitter:** after feedback asking for a more creative,
   real-world use case, the generic task runner became the payment requester for a
   group bill splitter. The tag `pivot-bill-split` marks the last pre-pivot commit; the
   service became a payment-request service and a split engine was added.
@@ -194,7 +193,7 @@ walkthrough, [DEMO.md](DEMO.md), covers both demos step by step.
 
 ## Evidence
 
-- [NOTES.md](NOTES.md): dated log of each milestone, its commit, the owner's
+- [docs/engineering-log.md](docs/engineering-log.md): dated log of each milestone, its commit, the owner's
   decisions and overrides, and bugs found.
 - [docs/evidence/](docs/evidence/): before/after screenshots of the debugging session
   in which a browser's idle connection stalled the single-threaded service, and the

@@ -1,8 +1,13 @@
-mon nov 23: The payer-and-payee swap test is a good addition. Without it, "Bob owes Alice $12.50" and "Alice owes Bob $12.50" could be mistaken for the same request if the comparison were careless. It's also a nice detail for your slides.
+# Engineering log
 
-When the agent proposed something and you changed it. You already have several: you dropped the trivial key-order test, switched to proc.kill() so the tests run on Windows, and added the inbox log line.
+A dated entry for each milestone: what was built, the owner's decisions and overrides,
+any bug and how its cause was found, and the commit. Numbered decisions are in
+[CLAUDE.md](../CLAUDE.md); what's next is in [process/roadmap.md](process/roadmap.md).
 
----
+The project began as a class project; the graded version is tag `final-submission`
+(7ef01fc). Entries are kept as written, apart from course wording removed in P1. Older
+entries name files by their path at the time (`NOTES.md` is this file;
+`docs/STRETCH.md` is now `docs/process/roadmap.md`).
 
 ## 2026-11-12: Milestone 1, mock service with durable idempotency (`bd7a500`)
 
@@ -27,7 +32,7 @@ key) and the saved response.
 
 ## 2026-11-23: Pivot to the group bill splitter (tag `pivot-bill-split`, plan `7a18b5d`)
 
-**Why:** professor feedback on the original scope (a generic crash-resilient task
+**Why:** feedback on the original scope (a generic crash-resilient task
 runner) asked for a more creative, real-world use case.
 
 **What changed:** docs only. The tag marks the last pre-pivot commit. CLAUDE.md now
@@ -679,7 +684,7 @@ Not fixed, for later (more than a small fix):
 - Loading states were checked in code only (every page renders a `Loading` while its
   data is null); they flash too fast on localhost to capture.
 
-- 2026-12-03: Celebration made projector-visible (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
+- 2026-12-03: Celebration made big enough to see across a room (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
 
 ## 2026-12-03: X1 group insights and awards (`d95cdc6`, branch `stretch/insights` off `demo-ready`)
 
@@ -787,7 +792,7 @@ the keyboard, and the ARIA wiring. pytest unchanged at 284.
 
 ## 2026-12-04: DEMO.md walkthrough (`0b85ede`)
 
-**What changed.** DEMO.md is now a hands-on walkthrough for a classmate or grader with
+**What changed.** DEMO.md is now a hands-on walkthrough for someone with
 no context, in nine sections: quick start, groups and Viewing as, adding an outing
 (sushi itemized and tacos even), the hub and its tabs, settling up, insights and awards
 on Roommates, breaking it on purpose (the crash chip, `--demo-slow` with

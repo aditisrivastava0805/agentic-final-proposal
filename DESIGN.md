@@ -1,6 +1,6 @@
 # Design guide
 
-The look and feel for the bill splitter app. Every page follows this file, and every style uses the variables in `frontend/src/tokens.css`.
+The look and feel for Tabby, the bill splitter app. Every page follows this file, and every style uses the variables in `frontend/src/tokens.css`.
 
 ## Feel
 

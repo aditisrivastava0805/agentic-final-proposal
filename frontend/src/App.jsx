@@ -15,7 +15,7 @@ export default function App() {
     <ViewerProvider>
       <header className="app-bar">
         <div className="app-bar-inner row-between">
-          <Link to="/" className="brand">Bill splitter</Link>
+          <Link to="/" className="brand">Tabby</Link>
           <ViewingAs />
         </div>
       </header>
