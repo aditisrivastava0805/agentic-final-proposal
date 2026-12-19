@@ -1,8 +1,13 @@
-mon nov 23: The payer-and-payee swap test is a good addition. Without it, "Bob owes Alice $12.50" and "Alice owes Bob $12.50" could be mistaken for the same request if the comparison were careless. It's also a nice detail for your slides.
+# Engineering log
 
-When the agent proposed something and you changed it. You already have several: you dropped the trivial key-order test, switched to proc.kill() so the tests run on Windows, and added the inbox log line.
+A dated entry for each milestone: what was built, the owner's decisions and overrides,
+any bug and how its cause was found, and the commit. Numbered decisions are in
+[CLAUDE.md](../CLAUDE.md); what's next is in [process/roadmap.md](process/roadmap.md).
 
----
+The project began as a class project; the graded version is tag `final-submission`
+(7ef01fc). Entries are kept as written, apart from course wording removed in P1. Older
+entries name files by their path at the time (`NOTES.md` is this file;
+`docs/STRETCH.md` is now `docs/process/roadmap.md`).
 
 ## 2026-11-12: Milestone 1, mock service with durable idempotency (`bd7a500`)
 
@@ -27,7 +32,7 @@ key) and the saved response.
 
 ## 2026-11-23: Pivot to the group bill splitter (tag `pivot-bill-split`, plan `7a18b5d`)
 
-**Why:** professor feedback on the original scope (a generic crash-resilient task
+**Why:** feedback on the original scope (a generic crash-resilient task
 runner) asked for a more creative, real-world use case.
 
 **What changed:** docs only. The tag marks the last pre-pivot commit. CLAUDE.md now
@@ -679,7 +684,7 @@ Not fixed, for later (more than a small fix):
 - Loading states were checked in code only (every page renders a `Loading` while its
   data is null); they flash too fast on localhost to capture.
 
-- 2026-12-03: Celebration made projector-visible (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
+- 2026-12-03: Celebration made big enough to see across a room (`166e8d7`): full-window two-cannon canvas confetti (about 200 pieces, 2.8 s, token colors, hand-rolled), once per settle-up; reduced motion gets a one-time scale-in of the 🎉 heading; jsdom added as a test-only devDependency for the mount-once and reduced-motion tests.
 
 ## 2026-12-03: X1 group insights and awards (`d95cdc6`, branch `stretch/insights` off `demo-ready`)
 
@@ -787,7 +792,7 @@ the keyboard, and the ARIA wiring. pytest unchanged at 284.
 
 ## 2026-12-04: DEMO.md walkthrough (`0b85ede`)
 
-**What changed.** DEMO.md is now a hands-on walkthrough for a classmate or grader with
+**What changed.** DEMO.md is now a hands-on walkthrough for someone with
 no context, in nine sections: quick start, groups and Viewing as, adding an outing
 (sushi itemized and tacos even), the hub and its tabs, settling up, insights and awards
 on Roommates, breaking it on purpose (the crash chip, `--demo-slow` with
@@ -1144,3 +1149,57 @@ the fix: the import is offered only while no receipt in the draft has amounts
 **Checked on a real phone.** The owner tested on the iPhone and found nothing wrong.
 
 pytest 476 (unchanged), vitest 231 (was 205).
+
+## 2026-12-18: P1 rebrand and clean up (`06d9fb7`)
+
+**What was built.** The first portfolio milestone, on `portfolio/p1-cleanup` off `main`.
+No behavior change: `split.py`, `runner.py` and `service.py` are untouched, and no test
+changed.
+- **The name Tabby.** It's in the header, page title, README and CLAUDE.md titles,
+  DESIGN.md, the tokens.css comment, `app.py --help` and the frontend package. The
+  `billSplitter.*` storage keys stay, so nobody loses their Viewing as or a draft.
+- **An MIT LICENSE.**
+- **Two moves with `git mv`.** `NOTES.md` became this file, `docs/engineering-log.md`,
+  with a short intro. `docs/STRETCH.md` became `docs/process/roadmap.md`, rewritten as
+  the next steps in order (P1, P2, P3, S-E, P4, X2), optional later, dropped (weighted
+  shares; S3, which would change `split.py`) and every merge on `main`'s history.
+- **Branch rule.** `main` holds the latest merged work; the graded version is tag
+  `final-submission`; work happens on `portfolio/*`, `stretch/*` or `docs/*` branches.
+- **Course material removed:**
+  - `slides/` (draft text with a submission checklist, and the deck)
+  - the class framing at the top of CLAUDE.md
+  - the Friday-demo heading and the rehearsal freeze line
+  - a pasted chat note at the top of this log
+  - "professor", "grader", "classmate" and "projector" wording in the README and this
+    log.
+- **What stayed:** every numbered decision keeps its number and wording. `demo.sh` and
+  `docs/evidence/` are unchanged.
+
+**Owner decisions.**
+- The name is Tabby, with the license holder "Aditi Srivastava".
+- The `portfolio/*` branch prefix.
+- Keep the debug screenshots, and keep the real bills (sushi/Raku, Yamas, the
+  even-split outings) as they are.
+- No history rewrite.
+- The Done list gained PR #1 and PR #2 at review.
+
+**Changes from the plan.**
+- **Package name.** The owner asked for `Tabby-frontend`, but npm requires lowercase
+  package names, so it's `tabby-frontend`.
+- **The roadmap's history.** The roadmap was rewritten in the same commit as its move,
+  so git no longer sees a rename. `git log --follow docs/process/roadmap.md` stops at P1;
+  its earlier history is at `docs/STRETCH.md`. `NOTES.md` changed little, so
+  `--follow` works for this file.
+- **PR #5 and PR #6.** Checking the Done list against `git log --merges` showed that
+  PR #5 merged S-C into `dev`, and PR #6 brought `dev` (X3 and S-C) into `main`.
+
+**Scrub (reported, not rewritten).**
+- No secrets, keys or `/Users/` paths anywhere in the tree or in `git log -p --all`.
+- `scan_private/`, `.env`, `data/` and `*.db` were never committed.
+- The receipt photos carry no GPS or device data.
+- Left as they are:
+  - the owner's name in `slides/` history (at `final-submission`)
+  - the shell prompt in two debug screenshots
+  - the owner's personal email on older commits' author lines
+
+pytest 476, vitest 231 (both unchanged); `npm run check:phone` passes.

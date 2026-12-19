@@ -1370,7 +1370,7 @@ def sample_receipt(r, ids):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Bill splitter app")
+    parser = argparse.ArgumentParser(description="Tabby, the bill splitter app")
     parser.add_argument("--db", default=str(ROOT / "data" / "app.db"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)

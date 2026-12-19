@@ -1,14 +1,16 @@
-# Group Bill Splitter: Web App on a Crash-Resilient Payment Requester
+# Tabby: a Group Bill Splitter on a Crash-Resilient Payment Requester
 
-Final project for an Agentic Software Engineering class, now in its second phase.
+A group bill splitter built on a crash-safe payment-request core, in phases:
 
 - **Phase 1 (done):** a Python core. A split engine turns an event (one or more shared
   receipts) into exact shares and the fewest payments; a runner sends each payment
   request to a mock HTTP service exactly once, recovering correctly if it crashes
   mid-request.
-- **Phase 2 (current):** a warm, polished web app on top of that core, so friends can
+- **Phase 2 (done):** a warm, polished web app on top of that core, so friends can
   create groups, add outings and receipts, see who owes what across outings, approve
   the split, and send payment-request notifications.
+- **Phases 3 and 4:** stretch features and portfolio work, one milestone at a time, in
+  the order in `docs/process/roadmap.md`.
 
 The core is the tested foundation. The app is a new layer on top of it; it does not
 replace or rewrite it.
@@ -69,11 +71,11 @@ Note: a receipt's payer is a payee in settlement. The person who paid the bill i
    milestone.
 6. **Update this file** when a decision is approved or changed, and update the
    "Current milestone" line.
-7. **Keep NOTES.md.** After each milestone commit, append a dated entry: what was built,
+7. **Keep docs/engineering-log.md.** After each milestone commit, append a dated entry: what was built,
    decisions the owner made or overrode, any bug and how its cause was found, and the
    milestone's commit hash. A commit can't contain its own hash, so commit the entry
    right after the milestone as a follow-up commit, `Notes: <milestone>`.
-8. **Branch.** Work on stretch/* or docs/* branches. Never merge into or push main (see
+8. **Branch.** Work on portfolio/*, stretch/* or docs/* branches. Never merge into or push main (see
    Branch rule); the owner opens PRs and merges on GitHub.
 9. **Design.** All UI follows `DESIGN.md` and uses only the variables in
    `frontend/src/tokens.css`. No new colors, fonts, shadows or radii without asking.
@@ -143,10 +145,10 @@ Pages: Home (your groups and balances), Create/edit group, Group hub (a header w
 the viewer's balance and Settle up, then Outings / History / Insights tabs, decision
 105), Add-outing flow, Outing detail, Settle-up status.
 
-## Branch rule (post-submission)
-main is the graded submission (7ef01fc, tag final-submission) and must
-never change. Never commit to, merge into, or push main. Work only on
-stretch/* or docs/* branches. Never push; the owner pushes and opens PRs.
+## Branch rule
+main holds the latest merged work; the graded version is tag final-submission (7ef01fc).
+Work on portfolio/*, stretch/* or docs/* branches off main. Never commit to, merge into
+or push main; the owner pushes and merges PRs with merge commits.
 
 ## Step lifecycle (runner, unchanged)
 
@@ -394,7 +396,7 @@ negative control, M5 split engine, M6 inbox page, M7 scripted demo and README. A
 complete on `main`. The pre-pivot state is tagged `pivot-bill-split`; the first commit
 is tagged `start`.
 
-### Phase 2: web app core (must ship before the Friday demo)
+### Phase 2: web app core (complete)
 
 Each milestone: plan, owner approval, build, tests, commit, notes commit.
 
@@ -403,10 +405,7 @@ Each milestone: plan, owner approval, build, tests, commit, notes commit.
 | W1 | **App skeleton and add-outing flow, through review.** Flask API, `app.db`, seeded demo accounts, groups and memberships, outings with itemized and even-split receipts, the guided flow steps 1-5 (no sending), outing detail. Design tokens in place | The sushi fixture entered through the API gives exactly its expected shares; the flow works at laptop width and stays usable on a phone |
 | W2 | **Home, group hub and running balances.** "Viewing as" picker, home page with each group's net balance, group hub with members' balances across unsettled outings and the fewest-payments preview | The owner's hand-worked two-outing group fixture gives exactly the expected balances and payments |
 | W3 | **Approve, settle up, live status, resume, submission safety.** Settle-up runs `runner.py` against the mock service; status page; Resume; locking; `--demo` crash control | Crash mid-send, resume, and each friend gets exactly one request; a double-submitted Approve creates one settle-up; existing crash tests still pass |
-| W4 | **Polish and handoff.** Empty, loading and error states; animations and "All square" moment from `DESIGN.md`; README, `DEMO.md` (browser demo), NOTES.md; merge `web-app` into `main` | Fresh clone runs the app and tests from the README; the owner clicks through every page; merged |
-
-Freeze code after W4 for rehearsal. If W3 is not done by Thursday evening, stop adding
-features and polish what works.
+| W4 | **Polish and handoff.** Empty, loading and error states; animations and "All square" moment from `DESIGN.md`; README, `DEMO.md` (browser demo), the engineering log (`docs/engineering-log.md`, was NOTES.md); merge `web-app` into `main` | Fresh clone runs the app and tests from the README; the owner clicks through every page; merged |
 
 ### Phase 3: stretch goals (after the core is merged)
 
@@ -415,7 +414,7 @@ One at a time, each with its own plan and approval.
 | # | Feature | New logic to test |
 |---|---|---|
 | S1 | Mark as paid (built as S-A, decisions 106-112; it changes no balance, since settled outings are already out of balances) | `group_two_outings_paid.json`: 4 of 6 paid, then All square |
-| S3 | Option to charge gratuity on pre-discount prices | The sushi bill under both rules |
+| S3 | Option to charge gratuity on pre-discount prices. **Dropped** (would change `split.py`'s allocation, decision 15) | — |
 | S4 | Edit and delete outings before settle-up, with clear locking after (built in S-C, decisions 123-126) | Editing a locked outing is refused |
 | S5 | Activity feed per group (built in S-D, decisions 132-137) | Entry order and content (`group_activity.json`) |
 | S6 | Copy-to-group-chat summary (built in S-C, decisions 129-131) | Text matches the split |
@@ -430,9 +429,9 @@ One at a time, each with its own plan and approval.
 | X2 | Firebase login replacing "Viewing as" | No credentials in the repo; Firebase Auth emulator for local runs; Flask must verify ID tokens on every request; keep "Viewing as" as demo mode when Firebase isn't configured |
 | X3 | Receipt scanning | Needs OCR or a model; recorded replies so tests run offline; labeled receipts and a baseline to compare against |
 
-Current milestone: **none. Phone polish 2 (fixes from the real-phone test, decisions 142-143 and changes to 64, 67, 75, 103, 127, 133, 136, 138, 139, 141) is done on `stretch/phone-polish-2`, awaiting the owner's review.**
+Current milestone: **none. P1 rebrand and clean up (the name Tabby, MIT license, course material removed, docs/engineering-log.md and docs/process/roadmap.md) is done on `portfolio/p1-cleanup`, awaiting the owner's review.**
 
-Stretch work: follow docs/STRETCH.md (rules + current milestone).
+Roadmap and per-milestone rules: docs/process/roadmap.md.
 
 ## Known limitations (document, do not fix)
 
